@@ -3,11 +3,11 @@
 # versioning=semver keeps Renovate off this repo's ancient non-semver v20010228*
 # tags, which semver-coerced ordering would otherwise rank highest.
 # renovate: datasource=github-tags depName=vdukhovni/postfix versioning=semver
-ARG POSTFIX_VERSION=v3.11.7
+ARG POSTFIX_VERSION=v3.11.8
 # github-tags exposes the git sha, not the tarball hash, so the repin task
 # recomputes this from the marker URL below on a version bump.
-# repin: dep=vdukhovni/postfix url=https://high5.nl/mirrors/postfix-release/official/postfix-{version_nov}.tar.gz
-ARG POSTFIX_SHA256=a2f3242345753448072177fae83c322a403c9263696996406201145dab8e8625
+# repin: dep=vdukhovni/postfix url=https://ftp.cs.uu.nl/mirror/postfix/postfix-release/official/postfix-{version_nov}.tar.gz
+ARG POSTFIX_SHA256=244bca208c86f678ad0a72ff1f744ec8ef922ccf3310851f6c992ff44bb5b4ff
 
 # -DNO_DB compiles Berkeley DB out, so every generated map must name lmdb:
 # explicitly: hash: and btree: open FATALLY at runtime ("Berkeley DB support for
@@ -49,7 +49,7 @@ WORKDIR /build/postfix
 # tarball and its matching hash during a version bump.
 # Refresh only if upstream rotates the key, verifying the new fingerprint against
 # multiple authoritative sources first:
-# curl -sL https://high5.nl/mirrors/postfix-release/wietse.pgp | gpg --dearmor > postfix-release.gpg
+# curl -sL https://ftp.cs.uu.nl/mirror/postfix/postfix-release/wietse.pgp | gpg --dearmor > postfix-release.gpg
 COPY postfix-release.gpg /usr/local/share/postfix-release.gpg
 # The seds replicate Alpine's aports prepare()/package() steps. Each is guarded
 # fail-closed both ways: a pre-sed grep requires the exact expected upstream form
@@ -57,8 +57,8 @@ COPY postfix-release.gpg /usr/local/share/postfix-release.gpg
 # require the old form absent and the new form present (so a silent no-op fails
 # too). The single-quoted `$CONFIG_DIRECTORY` is meant literally — postfix-install
 # expands it at install time, not this shell — so SC2016 is a false positive.
-# Integrity comes from the SHA256 pin and the gpgv signature, not the transport,
-# which is why the plain-HTTP fallback mirror is acceptable. -O pins the output
+# Integrity comes from the SHA256 pin and the gpgv signature, not the transport
+# or the mirror, so any official mirror may serve the files. -O pins the output
 # name on both attempts so a partial file from a failed primary fetch is
 # truncated by the fallback rather than saved aside. wget deliberately runs
 # without -q so a mirror failure keeps its diagnostic in the BuildKit log
@@ -67,13 +67,13 @@ COPY postfix-release.gpg /usr/local/share/postfix-release.gpg
 # story: one attempt per mirror.
 # hadolint ignore=SC2016,DL3047
 RUN { wget --timeout=30 -O "postfix-${POSTFIX_VERSION#v}.tar.gz" \
-        "https://high5.nl/mirrors/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz" \
+        "https://ftp.cs.uu.nl/mirror/postfix/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz" \
       || wget --timeout=30 -O "postfix-${POSTFIX_VERSION#v}.tar.gz" \
-        "http://ftp.porcupine.org/mirrors/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz"; } \
+        "https://ftp.arnes.si/packages/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz"; } \
     && { wget --timeout=30 -O "postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2" \
-        "https://high5.nl/mirrors/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2" \
+        "https://ftp.cs.uu.nl/mirror/postfix/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2" \
       || wget --timeout=30 -O "postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2" \
-        "http://ftp.porcupine.org/mirrors/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2"; } \
+        "https://ftp.arnes.si/packages/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2"; } \
     && gpgv --keyring /usr/local/share/postfix-release.gpg \
         "postfix-${POSTFIX_VERSION#v}.tar.gz.gpg2" "postfix-${POSTFIX_VERSION#v}.tar.gz" \
     && printf '%s  %s\n' "$POSTFIX_SHA256" "postfix-${POSTFIX_VERSION#v}.tar.gz" | sha256sum -c - \
@@ -194,7 +194,7 @@ RUN { wget --timeout=30 -O "postfix-${POSTFIX_VERSION#v}.tar.gz" \
     && mkdir -p /out/usr/share/sbom \
     && printf '{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[{"type":"application","name":"postfix","version":"%s","purl":"pkg:generic/postfix@%s?download_url=%s&checksum=sha256:%s","cpe":"cpe:2.3:a:postfix:postfix:%s:*:*:*:*:*:*:*"}]}\n' \
         "${POSTFIX_VERSION#v}" "${POSTFIX_VERSION#v}" \
-        "https://high5.nl/mirrors/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz" \
+        "https://ftp.cs.uu.nl/mirror/postfix/postfix-release/official/postfix-${POSTFIX_VERSION#v}.tar.gz" \
         "$POSTFIX_SHA256" "${POSTFIX_VERSION#v}" \
         >/out/usr/share/sbom/postfix.cdx.json
 
