@@ -11,13 +11,13 @@ Every setting is an environment variable in the compose file. The container read
 | Variable | Description | Default |
 | --- | --- | --- |
 | `RELAY_HOST` | Your provider's SMTP server, such as `email-smtp.us-east-1.amazonaws.com`, `smtp.gmail.com` or `smtp.mailgun.org` | required |
-| `RELAY_LOGIN` | SMTP username. Set it together with `RELAY_PASSWORD`, or leave both unset, and delete both lines from the compose file, for a server that needs no login | _(unset)_ |
+| `RELAY_LOGIN` | SMTP username, set together with `RELAY_PASSWORD`. For a server that needs no login, delete both lines from the compose file | _(unset)_ |
 | `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace | _(unset)_ |
-| `RELAY_PORT` | `587` for STARTTLS, `465` for implicit TLS. With `465`, `SMTP_TLS_SECURITY_LEVEL` cannot be `none`, `may` or `dane` | `587` |
+| `RELAY_PORT` | `587` for STARTTLS, `465` for implicit TLS, which email settings often call SSL. With `465`, the relay refuses the `SMTP_TLS_SECURITY_LEVEL` values `none`, `may` and `dane` | `587` |
 | `SMTP_TLS_SECURITY_LEVEL` | How the relay checks your provider's certificate. `secure` checks the chain and the host name | `secure` |
 | `SMTP_TLS_FINGERPRINT_CERT_MATCH` | Space-separated certificate or public-key digests of your provider's server, as colon-separated hex pairs. Required at level `fingerprint`, refused at any other | _(unset)_ |
 | `SMTP_TLS_FINGERPRINT_DIGEST` | Digest used at level `fingerprint`, `sha256` or `sha512`. Setting it at any other level is refused, and an empty value counts as unset | `sha256` |
-| `ACCEPTED_NETWORKS` | Space-separated networks, in CIDR form, allowed to send through the relay. `0.0.0.0/0`, `::/0` and ranges wider than /8 are refused | `192.168.0.0/16 172.16.0.0/12 10.0.0.0/8` |
+| `ACCEPTED_NETWORKS` | Space-separated IPv4 or IPv6 networks, in CIDR form, allowed to send through the relay. The relay refuses `0.0.0.0/0`, `::/0` and any prefix shorter than /8 | `192.168.0.0/16 172.16.0.0/12 10.0.0.0/8` |
 | `RECIPIENT_RESTRICTIONS` | Space-separated addresses, domains or patterns the relay may send to. Empty sends to anyone | _(unset)_ |
 | `MESSAGE_SIZE_LIMIT` | Largest message accepted, in bytes, from 1 to 104857600 | `10240000` |
 | `SMTP_HOSTNAME` | The name the relay gives when it connects to your provider. Use a full domain name, because some servers refuse a short one | `smtp-relay.local` |
@@ -26,6 +26,7 @@ Every setting is an environment variable in the compose file. The container read
 | `SMTPD_TLS_SECURITY_LEVEL` | Inbound TLS level, `may` or `encrypt`. Setting it without the certificate and key is refused | `may` when the certificate is set |
 | `STARTUP_PROBE` | `true` checks at start that your provider's server answers on its port, and logs the result | `true` |
 | `STARTUP_PROBE_TIMEOUT` | Seconds the startup check waits for an answer, from 1 to 10 | `5` |
+| `METRICS_PORT` | Port, 1 to 65535 and not 25, for a Prometheus metrics page about the mail queue. Unset serves no page | _(unset)_ |
 | `CONF_DIR` | Folder the generated Postfix files are written to, used by the tests. Leave it unset, because Postfix always reads `/etc/postfix` | `/etc/postfix` |
 
 `ACCEPTED_NETWORKS` takes its default only when the variable is absent. The shipped compose file sets it to `192.168.0.0/16`, and an empty value is refused. IPv6 networks work in either `fd00::/8` or `[fd00::]/8` form. An entry outside private address space draws a startup warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
@@ -33,6 +34,8 @@ Every setting is an environment variable in the compose file. The container read
 `RELAY_LOGIN` must not contain a colon, start with whitespace or end with a newline, and `RELAY_PASSWORD` must not end with whitespace. Each of those would change the login the relay sends. Every other character is kept as you typed it.
 
 `SMTP_HOSTNAME` refuses whitespace and shell metacharacters, and it does not check that the value is a full domain name.
+
+`METRICS_PORT` must be a whole number from 1 to 65535 and must not be 25. A bad value stops the container with exit code 2 and a `level=error` line that names the variable. When it is set, Postfix serves the page at `/metrics` with no login, so publish the port only to the network your Prometheus uses. The relay also starts one background process that reads the queue every 15 seconds, as [Monitoring and alerts](monitoring.md#metrics) explains. Unset, the relay renders no metrics service and leaves the Postfix configuration unchanged.
 
 `CONF_DIR` must be an existing writable folder. Setting it in a normal start logs a warning, because Postfix then runs on a configuration the relay did not write.
 
