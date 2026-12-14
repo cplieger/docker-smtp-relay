@@ -248,13 +248,23 @@ COPY --from=builder /out/var/spool/postfix/ /var/spool/postfix/
 # Syft's sbom-cataloger can identify the source-built Postfix version.
 COPY --from=builder /out/usr/share/sbom/ /usr/share/sbom/
 COPY --from=builder /out/usr/share/licenses/ /usr/share/licenses/
-COPY licenses/ /usr/share/licenses/
 
 # newaliases/mailq are hard links to sendmail in the upstream install; COPY would
 # materialize them as two extra full copies, so recreate the links the way
 # postfix-install does.
 RUN ln -f /usr/sbin/sendmail /usr/bin/newaliases \
     && ln -f /usr/sbin/sendmail /usr/bin/mailq
+
+# Reads a copy of base's package database, so the tools installed here are never
+# counted as image packages.
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS apk-licenses
+RUN apk add --no-cache bzip2 curl lzip spdx-licenses-text tar xz zstd
+COPY --from=base /lib/apk/db/installed /image/lib/apk/db/installed
+COPY --from=base /etc/alpine-release /image/etc/alpine-release
+COPY --from=base /etc/apk/arch /image/etc/apk/arch
+COPY scripts/collect-licenses.sh licenses/APK-MANIFEST /tmp/apk-licenses/
+RUN sh /tmp/apk-licenses/collect-licenses.sh --apk /image \
+        --manifest /tmp/apk-licenses/APK-MANIFEST --out /out/usr/share/licenses
 
 # promtool's text-format parser checks the METRICS_PORT exposition in the test
 # stage and in tests/image-smoke.conf, which reads this reference. Never shipped.
@@ -320,8 +330,9 @@ RUN command -v promtool >/dev/null \
     # every spool filesystem, so no POSIX ACL tool ships.
     && { ! command -v setfacl >/dev/null \
       || { printf '%s\n' 'FAIL: setfacl is in the image' >&2; exit 1; }; } \
-    && { ! grep -q '^acl' /usr/share/licenses/APK-MANIFEST \
-      || { printf '%s\n' 'FAIL: licenses/APK-MANIFEST lists an acl package' >&2; exit 1; }; } \
+    && apk info >/tmp/apk-packages \
+    && { ! grep -q '^acl' /tmp/apk-packages \
+      || { printf '%s\n' 'FAIL: an acl package is installed' >&2; exit 1; }; } \
     && reader_groups=" $(su -s /bin/sh smtp-metrics -c 'id -G') " \
     && case "$reader_groups" in \
          *" $(getent group postdrop | cut -d: -f3) "*) ;; \
@@ -400,7 +411,7 @@ RUN command -v promtool >/dev/null \
     && { cmp /tmp/master.cf.stock /etc/postfix/master.cf \
       || { printf '%s\n' 'FAIL: a render without METRICS_PORT left master.cf different from the stock file' >&2; exit 1; }; } \
     && rm -f /tmp/sasl-probe /tmp/sasl-probe.lmdb /tmp/map-types \
-        /tmp/sasl-client-types /tmp/smtpd-libs /tmp/master.cf.stock \
+        /tmp/sasl-client-types /tmp/smtpd-libs /tmp/master.cf.stock /tmp/apk-packages \
     && touch /tmp/tests-passed
 
 # Must remain the last stage so the centralized CI build-gate, which builds the
@@ -420,6 +431,7 @@ RUN mkdir -p /usr/share/smtp-relay \
 # A 0-byte marker from the test stage, so building `final` forces the build-time
 # golden tests to run and pass first. The tests/ tree never reaches the runtime image.
 COPY --from=test /tmp/tests-passed /tmp/tests-passed
+COPY --from=apk-licenses /out/usr/share/licenses/ /usr/share/licenses/
 
 EXPOSE 25
 
