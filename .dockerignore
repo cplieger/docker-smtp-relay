@@ -9,7 +9,6 @@
 !LICENSE
 !NOTICE
 !scripts/collect-licenses.sh
-!licenses/
-!licenses/**
+!licenses/APK-MANIFEST
 !tests/
 !tests/**
