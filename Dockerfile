@@ -415,7 +415,9 @@ RUN command -v promtool >/dev/null \
     && touch /tmp/tests-passed
 
 # Must remain the last stage so the centralized CI build-gate, which builds the
-# default target, produces it.
+# default target, produces it. Install packages in base, never here: the
+# apk-licenses stage reads base's package database, so a package added here
+# would ship with no license text.
 FROM base AS final
 
 COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh /usr/local/bin/
