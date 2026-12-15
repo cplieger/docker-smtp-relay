@@ -15,7 +15,7 @@ ARG POSTFIX_SHA256=244bca208c86f678ad0a72ff1f744ec8ef922ccf3310851f6c992ff44bb5b
 # lists them, so only a real map open catches the mistake. The transparent
 # hash:->lmdb: redirect in NON_BERKELEYDB_README applies only at migration level
 # enable-redirect/enable-reindex, and the shipped default is `disable`.
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS builder
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS builder
 
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 
@@ -202,7 +202,7 @@ COPY LICENSE NOTICE /out/usr/share/licenses/smtp-relay/
 
 # cyrus-sasl/cyrus-sasl-login deliberately stay apk-installed: they are runtime
 # SASL plugins, not the pinned payload.
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS base
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS base
 
 # apk upgrade: the pinned base ships some packages (e.g. libssl3) at a stale,
 # CVE-affected revision; upgrading floats them forward on each rebuild.
@@ -248,7 +248,6 @@ COPY --from=builder /out/var/spool/postfix/ /var/spool/postfix/
 # Syft's sbom-cataloger can identify the source-built Postfix version.
 COPY --from=builder /out/usr/share/sbom/ /usr/share/sbom/
 COPY --from=builder /out/usr/share/licenses/ /usr/share/licenses/
-COPY licenses/ /usr/share/licenses/
 
 # newaliases/mailq are hard links to sendmail in the upstream install; COPY would
 # materialize them as two extra full copies, so recreate the links the way
@@ -256,9 +255,20 @@ COPY licenses/ /usr/share/licenses/
 RUN ln -f /usr/sbin/sendmail /usr/bin/newaliases \
     && ln -f /usr/sbin/sendmail /usr/bin/mailq
 
+# Reads a copy of base's package database, so the tools installed here are never
+# counted as image packages.
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS apk-licenses
+RUN apk add --no-cache bzip2 curl lzip spdx-licenses-text tar xz zstd
+COPY --from=base /lib/apk/db/installed /image/lib/apk/db/installed
+COPY --from=base /etc/alpine-release /image/etc/alpine-release
+COPY --from=base /etc/apk/arch /image/etc/apk/arch
+COPY scripts/collect-licenses.sh licenses/APK-MANIFEST /tmp/apk-licenses/
+RUN sh /tmp/apk-licenses/collect-licenses.sh --apk /image \
+        --manifest /tmp/apk-licenses/APK-MANIFEST --out /out/usr/share/licenses
+
 # promtool's text-format parser checks the METRICS_PORT exposition in the test
 # stage and in tests/image-smoke.conf, which reads this reference. Never shipped.
-FROM prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 AS promtool
+FROM prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c AS promtool
 
 # Test stage - runs the golden-file config tests and asserts the source-built
 # Postfix at build time. A failure fails the build. hash: and btree: are
@@ -320,8 +330,9 @@ RUN command -v promtool >/dev/null \
     # every spool filesystem, so no POSIX ACL tool ships.
     && { ! command -v setfacl >/dev/null \
       || { printf '%s\n' 'FAIL: setfacl is in the image' >&2; exit 1; }; } \
-    && { ! grep -q '^acl' /usr/share/licenses/APK-MANIFEST \
-      || { printf '%s\n' 'FAIL: licenses/APK-MANIFEST lists an acl package' >&2; exit 1; }; } \
+    && apk info >/tmp/apk-packages \
+    && { ! grep -q '^acl' /tmp/apk-packages \
+      || { printf '%s\n' 'FAIL: an acl package is installed' >&2; exit 1; }; } \
     && reader_groups=" $(su -s /bin/sh smtp-metrics -c 'id -G') " \
     && case "$reader_groups" in \
          *" $(getent group postdrop | cut -d: -f3) "*) ;; \
@@ -400,11 +411,13 @@ RUN command -v promtool >/dev/null \
     && { cmp /tmp/master.cf.stock /etc/postfix/master.cf \
       || { printf '%s\n' 'FAIL: a render without METRICS_PORT left master.cf different from the stock file' >&2; exit 1; }; } \
     && rm -f /tmp/sasl-probe /tmp/sasl-probe.lmdb /tmp/map-types \
-        /tmp/sasl-client-types /tmp/smtpd-libs /tmp/master.cf.stock \
+        /tmp/sasl-client-types /tmp/smtpd-libs /tmp/master.cf.stock /tmp/apk-packages \
     && touch /tmp/tests-passed
 
 # Must remain the last stage so the centralized CI build-gate, which builds the
-# default target, produces it.
+# default target, produces it. Install packages in base, never here: the
+# apk-licenses stage reads base's package database, so a package added here
+# would ship with no license text.
 FROM base AS final
 
 COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh /usr/local/bin/
@@ -420,6 +433,7 @@ RUN mkdir -p /usr/share/smtp-relay \
 # A 0-byte marker from the test stage, so building `final` forces the build-time
 # golden tests to run and pass first. The tests/ tree never reaches the runtime image.
 COPY --from=test /tmp/tests-passed /tmp/tests-passed
+COPY --from=apk-licenses /out/usr/share/licenses/ /usr/share/licenses/
 
 EXPOSE 25
 

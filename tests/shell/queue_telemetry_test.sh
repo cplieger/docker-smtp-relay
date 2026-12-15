@@ -197,7 +197,7 @@ run_case active "$CASE/active"
 # is invisible to every other assertion here.
 setup
 mkdir -p "$CASE/active"
-SCAN_MODE=timeout
+SCAN_MODE='timeout'
 run_case active "$CASE/active"
 [ "$_rc" -eq 0 ] && [ "$_queue_count" = 0 ] && [ "$_queue_ok" = false ] \
   && [ "$(warns 'msg="queue depth unavailable" queue=active reason=timeout timeout_seconds=5')" -eq 1 ] \
