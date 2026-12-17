@@ -21,8 +21,12 @@ SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 
 # Build-only deps: discarded with this stage, so their versions never reach the
 # shipped artifact and stay unpinned. Postfix itself is version+SHA pinned above.
+# Keep the builder's Postfix IDs aligned with base; COPY preserves numeric ownership.
 # hadolint ignore=DL3018
-RUN apk add --no-cache \
+RUN addgroup -S -g 101 postfix \
+    && addgroup -S -g 102 postdrop \
+    && adduser -S -u 100 -H -h /var/spool/postfix -G postfix -g postfix postfix \
+    && apk add --no-cache \
         build-base \
         coreutils \
         cyrus-sasl-dev \
@@ -33,10 +37,7 @@ RUN apk add --no-cache \
         m4 \
         openssl-dev \
         pcre2-dev \
-        pkgconf \
-    && addgroup -S -g 101 postfix \
-    && addgroup -S -g 102 postdrop \
-    && adduser -S -u 100 -H -h /var/spool/postfix -G postfix -g postfix postfix
+        pkgconf
 
 ARG POSTFIX_VERSION
 ARG POSTFIX_SHA256
@@ -208,12 +209,23 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # CVE-affected revision; upgrading floats them forward on each rebuild.
 # The numeric IDs match the apk postfix package (postfix 100:101, postdrop 102) so
 # an existing spool volume keeps its ownership across the apk-to-source conversion.
-# PKG_REFRESH busts the cache for this layer. Without it BuildKit restores the
-# layer verbatim on every rebuild, so `apk upgrade` floats nothing forward after
-# the first build. The `echo` is load-bearing: BuildKit keys a RUN on the build
-# args it actually CONSUMES, so a merely-declared ARG would change nothing.
+# The accounts are created before apk runs: busybox's post-upgrade script adds
+# klogd at the first free system IDs, and in 1.38.0-r10 it took 100:101.
+# A new PKG_REFRESH value busts the cache for this layer, since BuildKit keys each
+# later RUN in the stage on the build args in scope. Without it BuildKit restores
+# the layer verbatim on every rebuild, so `apk upgrade` floats nothing forward
+# after the first build. The `echo` only logs the value.
 ARG PKG_REFRESH=static
 RUN echo "OS package refresh: ${PKG_REFRESH}" \
+    && addgroup -S -g 101 postfix \
+    && addgroup -S -g 102 postdrop \
+    && adduser -S -u 100 -H -h /var/spool/postfix -G postfix -g postfix postfix \
+    && addgroup postfix mail \
+    # spawn(8) refuses to run the METRICS_PORT responder as root or the mail owner.
+    # postdrop stays a supplementary group: su gives it to the queue reader, and
+    # spawn(8) sets only the primary group, so the responder never holds it.
+    && adduser -S -u 103 -H -h /var/empty -s /sbin/nologin -G nogroup smtp-metrics \
+    && addgroup smtp-metrics postdrop \
     && apk upgrade --no-cache \
     && apk add --no-cache \
         ca-certificates \
@@ -224,15 +236,6 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
         libssl3 \
         lmdb \
         pcre2 \
-    && addgroup -S -g 101 postfix \
-    && addgroup -S -g 102 postdrop \
-    && adduser -S -u 100 -H -h /var/spool/postfix -G postfix -g postfix postfix \
-    && addgroup postfix mail \
-    # spawn(8) refuses to run the METRICS_PORT responder as root or the mail owner.
-    # postdrop stays a supplementary group: su gives it to the queue reader, and
-    # spawn(8) sets only the primary group, so the responder never holds it.
-    && adduser -S -u 103 -H -h /var/empty -s /sbin/nologin -G nogroup smtp-metrics \
-    && addgroup smtp-metrics postdrop \
     && install -d -m 700 -o smtp-metrics -g nogroup /run/smtp-relay \
     # data_directory starts empty, so create it with the apk package's
     # ownership/mode (postfix:root 700); a COPY of the empty staged dir would land
@@ -342,6 +345,11 @@ RUN command -v promtool >/dev/null \
       || { printf '%s\n' 'FAIL: postdrop is the primary group of smtp-metrics, which spawn(8) would give the responder' >&2; exit 1; }; } \
     && { [ "$(stat -c '%U %a' /run/smtp-relay)" = 'smtp-metrics 700' ] \
       || { printf 'FAIL: /run/smtp-relay is %s, not smtp-metrics 700\n' "$(stat -c '%U %a' /run/smtp-relay)" >&2; exit 1; }; } \
+    # The postfix UID and GID and the postdrop GID keep a spool volume's numeric
+    # ownership; smtp-metrics is checked too, so no account ID moves unnoticed.
+    && ids="$(id -u postfix):$(id -g postfix) $(getent group postdrop | cut -d: -f3) $(id -u smtp-metrics)" \
+    && { [ "$ids" = '100:101 102 103' ] \
+      || { printf 'FAIL: account IDs are %s, want postfix 100:101, postdrop 102, smtp-metrics 103\n' "$ids" >&2; exit 1; }; } \
     # Turns silent hardening regressions (a toolchain or makedefs change) into
     # build failures. pax-utils (scanelf) is test-stage-only and never ships. If a
     # strip or UPX step is ever added, keep the symbol check before strip and the
