@@ -275,16 +275,16 @@ validate_smtpd_tls_files() {
     printf 'level=warn msg="inbound TLS key file does not contain a PEM PRIVATE KEY block (cert and key swapped, or not PEM?)" path="%s"\n' \
       "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" >&2
   fi
-  # A group- or world-readable key stays a warning: the operator may have
-  # deliberate group-read semantics (e.g. a cert-renewal sidecar's group).
-  if ! _key_mode=$(stat -c %a -- "$SMTPD_TLS_KEY_FILE" 2>/dev/null); then
+  # A key everyone can read is a warning. A group is the operator's choice
+  # (e.g. a cert-renewal sidecar's group), so it logs nothing.
+  if ! _key_mode=$(stat -L -c %a -- "$SMTPD_TLS_KEY_FILE" 2>/dev/null); then
     _key_mode=''
-    printf 'level=warn msg="could not read inbound TLS key file mode; the group/world-readable check was skipped" path="%s"\n' \
+    printf 'level=warn msg="could not read inbound TLS key file mode; the check for a key everyone can read was skipped" path="%s"\n' \
       "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" >&2
   fi
   case "$_key_mode" in
-    *[4-7]? | *[4-7])
-      printf 'level=warn msg="inbound TLS key file is group- or world-readable" path="%s" mode=%s\n' \
+    *[4-7])
+      printf 'level=warn msg="everyone can read the inbound TLS key file" path="%s" mode=%s hint="run chmod o= on it"\n' \
         "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" "$_key_mode" >&2
       ;;
   esac

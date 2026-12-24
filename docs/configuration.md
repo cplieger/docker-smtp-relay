@@ -86,7 +86,7 @@ To offer STARTTLS on port 25, mount a certificate and key and set both variables
       - "/path/to/certs:/certs:ro"
 ```
 
-Both files must exist and be readable, or the start stops. The relay warns when the certificate file holds no PEM certificate, when the key file holds no PEM private key, and when the key is readable by its group or by everyone.
+Both files must exist and be readable, or the start stops. The relay warns when the certificate file holds no PEM certificate, when the key file holds no PEM private key, and when everyone can read the key.
 
 The default level, `may`, offers STARTTLS and still accepts cleartext. That protects against passive capture only, because an attacker on the network path can remove the offer, and a client that skips certificate checks gains no proof of who it talks to. `encrypt` requires TLS from every sender, so confirm your apps support STARTTLS before you set it. Mail from an app that does not is refused.
 
