@@ -44,15 +44,28 @@ start_relay() {
   fail 'the relay was not ready within 30s'
 }
 
-# sends FROM TARGET -- the device with LAN address FROM hands TARGET a message.
-# BusyBox's sendmail exits 0 for a refused recipient too, so its words decide.
-sends() {
+# answer FROM TARGET -- what the device with LAN address FROM gets when it hands
+# TARGET a message. BusyBox's sendmail exits 0 for a refused recipient too, so
+# its words decide.
+answer() {
   local said
   said=$(docker run --rm --network "$ID-lan" --ip6 "$1" --entrypoint sh "$IMAGE" -c \
     'printf "Subject: probe\r\n\r\nprobe\r\n" | busybox timeout 20 busybox sendmail -f probe@example.invalid -S "$1" probe@example.invalid' \
     sh "$2" 2>&1) || said=${said:-no answer}
-  printf 'from %s to %s: %s\n' "$1" "$2" "${said:-accepted}"
-  [ -z "$said" ]
+  case $said in
+    '') printf 'accepted' ;;
+    *'Bad recipient'*) printf 'refused' ;;
+    *'Connection refused'*) printf 'closed' ;;
+    *) printf '%s' "$said" ;;
+  esac
+}
+
+# expect WANT FROM TARGET WHY -- fails with WHY on any other answer.
+expect() {
+  local got
+  got=$(answer "$2" "$3")
+  printf 'from %s to %s: %s\n' "$2" "$3" "$got"
+  [ "$got" = "$1" ] || fail "$4"
 }
 
 docker network create --ipv6 --subnet "$LAN6/64" \
@@ -66,20 +79,19 @@ lan4=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{en
 # the image's default ACCEPTED_NETWORKS, which holds that network's gateway.
 port=$(sed -n 's/^      - "\(.*25:25\)"$/\1/p' compose.yaml)
 [ -n "$port" ] || fail 'compose.yaml publishes no port 25'
+grep -qxF "      - \"$port\"" README.md || fail "the README's copy of the example does not publish \"$port\""
 start_relay "$ID-v4" -p "${port/%25:25/$PORT:25}"
-sends "${LAN6}a" "$lan4:$PORT" \
-  || fail 'the example takes no mail over IPv4, so its silence over IPv6 proves nothing'
-if sends "${LAN6}a" "[${LAN6}1]:$PORT"; then
-  fail "anyone who reaches the example over IPv6 can send mail, because Docker shows the relay its own gateway there"
-fi
+expect accepted "${LAN6}a" "$lan4:$PORT" \
+  'the example takes no mail over IPv4, so its silence over IPv6 proves nothing'
+expect closed "${LAN6}a" "[${LAN6}1]:$PORT" \
+  'the example answers over IPv6, where Docker shows the relay its own gateway instead of the caller'
 
 # The setup in docs/hardening.md for devices with only IPv6: Docker passes each
 # caller's own address on, so ACCEPTED_NETWORKS decides.
 start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[::]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
-sends "${LAN6}a" "[${LAN6}1]:$PORT" \
-  || fail 'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
-if sends "${LAN6}b" "[${LAN6}1]:$PORT"; then
-  fail 'a caller whose IPv6 address is not in ACCEPTED_NETWORKS can send'
-fi
+expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
+  'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
+expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \
+  'the relay does not refuse a caller whose IPv6 address is not in ACCEPTED_NETWORKS'
 
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"
