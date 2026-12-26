@@ -3,9 +3,9 @@
 # Usage: tests/image-test.sh [IMAGE] (default: docker-smtp-relay:smoke). While it
 # runs, port 18025 is open on every address of the machine.
 #
-# A Docker network without masquerading stands in for the LAN, so a client in it
-# reaches the published port from its own address, as a device does. No message
-# leaves the machine, because relay.invalid never resolves.
+# A Docker network in routed mode stands in for the LAN, because a container in it
+# calls out from its own address, as a device does. No message leaves the
+# machine, because relay.invalid never resolves.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -56,7 +56,8 @@ sends() {
 }
 
 docker network create --ipv6 --subnet "$LAN6/64" \
-  -o com.docker.network.bridge.enable_ip_masquerade=false "$ID-lan" >/dev/null
+  -o com.docker.network.bridge.gateway_mode_ipv4=routed \
+  -o com.docker.network.bridge.gateway_mode_ipv6=routed "$ID-lan" >/dev/null
 docker network create --ipv6=false "$ID-v4" >/dev/null
 docker network create --ipv6 "$ID-v6" >/dev/null
 lan4=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-lan" | grep -F .)
