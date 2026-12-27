@@ -110,7 +110,7 @@ The image logs in UTC, and `TZ` has no effect. [Configuration](docs/configuratio
 
 The example publishes port 25 on every IPv4 address of your host. Anyone who reaches the port can connect, but the relay takes mail only from callers whose address it sees inside `ACCEPTED_NETWORKS`, and from programs in its own container.
 
-On a host with an internet-facing interface, publish it on a LAN address only, such as `"192.0.2.10:25:25"`, or block port 25 in your router or your provider's firewall. [ufw and firewalld on the host do not stop it](docs/hardening.md#network-exposure). Never leave the address out, because a stranger could then send mail [over IPv6](docs/hardening.md#devices-with-only-ipv6). With rootless Docker, this can happen [over IPv4 too](docs/hardening.md#network-exposure). The metrics port has no login, so publish it the same way.
+On a host with an internet-facing interface, publish it on a LAN address only, such as `"192.0.2.10:25:25"`, or block port 25 in your router or your provider's firewall. [ufw and firewalld on the host do not stop it](docs/hardening.md#network-exposure). Never leave the address out, because a stranger could then send mail [over IPv6](docs/hardening.md#devices-with-only-ipv6). With rootless Docker or Docker Desktop, this can happen [over IPv4 too](docs/hardening.md#network-exposure). The metrics port has no login, so publish it the same way.
 
 Your apps send to the relay without encryption unless you set `SMTPD_TLS_CERT_FILE` and `SMTPD_TLS_KEY_FILE`. With a login set, the relay refuses the TLS levels `none` and `may` for the connection to your provider.
 
