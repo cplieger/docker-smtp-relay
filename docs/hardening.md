@@ -4,11 +4,35 @@ This page is for readers who run docker-smtp-relay on a shared or internet-facin
 
 ## Network exposure
 
-The example compose file publishes `25:25`, which opens the SMTP listener on every host interface. `ACCEPTED_NETWORKS` only decides who may send mail through the relay. Anyone who reaches the port can still connect, so internet scanners can reach Postfix's SMTP parser. On a host with an internet-facing interface, publish the port on a LAN address only, for example `ports: ["192.0.2.10:25:25"]`, or firewall TCP port 25 to your own networks, or both.
+The example compose file publishes `0.0.0.0:25:25`, which opens the SMTP listener on every IPv4 address of the host. `ACCEPTED_NETWORKS` only decides who may send mail through the relay. Anyone who reaches the port can still connect, so internet scanners can reach Postfix's SMTP parser. On a host with an internet-facing interface, publish the port on a LAN address only, for example `ports: ["192.0.2.10:25:25"]`, or firewall TCP port 25 to your own networks, or both.
 
 The metrics port, when `METRICS_PORT` is set, has no login and shows queue sizes and ages, not message content or addresses. Publish it on a LAN address only, such as `"192.0.2.10:9154:9154"`, where your Prometheus reaches it.
 
-Senders never log in to the relay. It accepts mail only by the sender's network address, so every host inside `ACCEPTED_NETWORKS` can send through your provider account.
+Senders never log in to the relay. It accepts mail only by the sender's network address, so every host inside `ACCEPTED_NETWORKS` can send through your provider account. The list protects you only while Docker shows the relay each sender's own address. Rootless Docker does not by default. When `ACCEPTED_NETWORKS` holds the address it shows instead, everyone who reaches the port can send mail. [Docker's page on rootless mode](https://docs.docker.com/engine/security/rootless/troubleshoot/#docker-run--p-does-not-propagate-source-ip-addresses) says how to pass the real addresses on.
+
+## Devices with only IPv6
+
+Do not shorten the port to `"25:25"`. Docker then opens it over IPv6 too. On a Docker network without IPv6, which is the kind Docker creates by default, the relay sees every IPv6 caller under the network's gateway address, such as `172.18.0.1`. The default of `ACCEPTED_NETWORKS` contains that address, and so does every list that names the relay's own Docker network. Anyone who reaches the port over IPv6 can then send mail through your provider account.
+
+Devices that also have IPv4 need nothing more. For devices with only IPv6, turn on IPv6 for the relay's Docker network first, and open the port over IPv6 last. Docker then shows the relay each caller's own address. This needs Docker Engine 27 or later, which gives the network an IPv6 range by itself.
+
+1. Add the network at the end of `compose.yaml`, and add the IPv6 range of your devices to `ACCEPTED_NETWORKS`. Put your own range in place of `fd12:3456:789a::/64`. Leave the port as it is.
+
+   ```yaml
+   services:
+     smtp-relay:
+       environment:
+         ACCEPTED_NETWORKS: "192.168.0.0/16 fd12:3456:789a::/64"
+
+   networks:
+     default:
+       enable_ipv6: true
+   ```
+
+2. Run `docker compose down`, then `docker compose up -d`. With `up` alone, an older Compose keeps the old network.
+3. Run `docker exec smtp-relay ip -6 addr show scope global`. It must print a line with `inet6`. If it prints nothing, the network has no IPv6, so stop here.
+4. Add `- "[::]:25:25"` below the first line under `ports`, and run `docker compose up -d` again.
+5. Send a message from one of these devices, then run `docker logs smtp-relay`. The `connect from` line of that message must show the device's own address. If it shows another one, remove the `[::]` line and run `docker compose up -d`.
 
 ## Checks before Postfix starts
 
@@ -18,7 +42,7 @@ The relay checks every setting before it writes the Postfix configuration, and a
 - Ports, sizes and timeouts must be whole numbers inside their range, and an over-long number is refused before the range check.
 - Host names, file paths and `CONF_DIR` refuse shell metacharacters.
 - `RELAY_HOST` refuses nested brackets and an opening bracket without a matching close. Any other stray bracket and a `host:port` value draw a warning, because the port belongs in `RELAY_PORT`.
-- `ACCEPTED_NETWORKS` refuses `0.0.0.0/0`, `::/0`, entries without a prefix and prefixes wider than /8, so the relay cannot become an open relay by accident. An IPv4 entry with a leading-zero octet and an IPv6 entry with a second `/` are refused, because Postfix would never match them. An entry outside private address space draws a warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
+- `ACCEPTED_NETWORKS` refuses `0.0.0.0/0`, `::/0`, entries without a prefix and prefixes wider than /8, so no single entry opens the relay to everyone. An IPv4 entry with a leading-zero octet and an IPv6 entry with a second `/` are refused, because Postfix would never match them. An entry outside private address space draws a warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
 - `SMTP_TLS_SECURITY_LEVEL` must be one of the listed levels, and the fingerprint, inbound TLS and port 465 settings must fit the level, as [Configuration](configuration.md) describes.
 - `RELAY_LOGIN` and `RELAY_PASSWORD` must be set together or not at all. The login must not contain a colon, start with whitespace or end with a newline, and the password must not end with whitespace. Postfix stores the pair as `<relayhost> <login>:<password>` and trims or splits at those positions, so each of them would send a login that differs from the one you set. Every position the store keeps is accepted, so a Gmail App Password works with its spaces exactly as issued.
 

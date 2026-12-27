@@ -49,7 +49,9 @@ services:
       ACCEPTED_NETWORKS: "192.168.0.0/16"  # the networks your apps send mail from
 
     ports:
-      - "25:25"
+      # Keep "0.0.0.0:". Without it, Docker opens the port over IPv6 too and can hide who calls,
+      # so a stranger could send mail. docs/hardening.md covers devices with only IPv6.
+      - "0.0.0.0:25:25"
 
     volumes:
       # Replace /path/to/smtp-relay-spool with a folder on your host before the first start.
@@ -106,7 +108,7 @@ The image logs in UTC, and `TZ` has no effect. [Configuration](docs/configuratio
 
 ## Security
 
-The example publishes port 25 on every host interface. Anyone who reaches the port can connect. Only addresses in `ACCEPTED_NETWORKS` can send mail. On a host with an internet-facing interface, publish it on a LAN address only, such as `"192.0.2.10:25:25"`, or firewall port 25. The metrics port has no login, so publish it the same way.
+The example publishes port 25 on every IPv4 address of your host. Anyone who reaches the port can connect. Only addresses in `ACCEPTED_NETWORKS` can send mail. On a host with an internet-facing interface, publish it on a LAN address only, such as `"192.0.2.10:25:25"`, or firewall port 25. Never leave the address out, because a stranger could then send mail [over IPv6](docs/hardening.md#devices-with-only-ipv6). With rootless Docker, this can happen [over IPv4 too](docs/hardening.md#network-exposure). The metrics port has no login, so publish it the same way.
 
 Your apps send to the relay without encryption unless you set `SMTPD_TLS_CERT_FILE` and `SMTPD_TLS_KEY_FILE`. With a login set, the relay refuses the TLS levels `none` and `may` for the connection to your provider.
 
@@ -128,7 +130,7 @@ docker-smtp-relay can serve Prometheus metrics about its mail queue when `METRIC
 ## Documentation
 
 - [Configuration](docs/configuration.md) lists every setting, with the TLS levels, inbound TLS and recipient filtering.
-- [Security](docs/hardening.md) covers network exposure, the hardened compose settings and what the image contains.
+- [Security](docs/hardening.md) covers network exposure, devices with only IPv6, the hardened compose settings and what the image contains.
 - [Monitoring and alerts](docs/monitoring.md) explains the metrics, the log lines, both rule files and who tells you the relay stopped.
 - [How docker-smtp-relay works](docs/how-it-works.md) describes the design and what happens at each start.
 

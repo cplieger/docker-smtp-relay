@@ -14,7 +14,9 @@ services:
       ACCEPTED_NETWORKS: "192.168.0.0/16"  # the networks your apps send mail from
 
     ports:
-      - "25:25"
+      # Keep "0.0.0.0:". Without it, Docker opens the port over IPv6 too and can hide who calls,
+      # so a stranger could send mail. docs/hardening.md covers devices with only IPv6.
+      - "0.0.0.0:25:25"
 
     volumes:
       # Replace /path/to/smtp-relay-spool with a folder on your host before the first start.

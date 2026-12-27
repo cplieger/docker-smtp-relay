@@ -29,7 +29,7 @@ Every setting is an environment variable in the compose file. The container read
 | `METRICS_PORT` | Port, 1 to 65535 and not 25, for a Prometheus metrics page about the mail queue. Unset serves no page | _(unset)_ |
 | `CONF_DIR` | Folder the generated Postfix files are written to, used by the tests. Leave it unset, because Postfix always reads `/etc/postfix` | `/etc/postfix` |
 
-`ACCEPTED_NETWORKS` takes its default only when the variable is absent. The shipped compose file sets it to `192.168.0.0/16`, and an empty value is refused. IPv6 networks work in either `fd00::/8` or `[fd00::]/8` form. An entry outside private address space draws a startup warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
+`ACCEPTED_NETWORKS` takes its default only when the variable is absent. The shipped compose file sets it to `192.168.0.0/16`, and an empty value is refused. IPv6 networks work in either `fd00::/8` or `[fd00::]/8` form. They match only when the relay sees IPv6 callers under their own address, which [Devices with only IPv6](hardening.md#devices-with-only-ipv6) sets up. An entry outside private address space draws a startup warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
 
 `RELAY_LOGIN` must not contain a colon, start with whitespace or end with a newline, and `RELAY_PASSWORD` must not end with whitespace. Each of those would change the login the relay sends. Every other character is kept as you typed it.
 
