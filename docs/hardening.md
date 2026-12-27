@@ -14,7 +14,7 @@ Senders never log in to the relay. It accepts mail only by the sender's network 
 
 Do not shorten the port to `"25:25"`. Docker then opens it over IPv6 too. Docker creates its networks without IPv6 by default, and there the relay sees every IPv6 caller under the network's gateway address, such as `172.18.0.1`. The default of `ACCEPTED_NETWORKS` contains that address, and so does every list that names the relay's own Docker network. Anyone who reaches the port over IPv6 can then send mail through your provider account.
 
-Devices that also have IPv4 need nothing more. For devices with only IPv6, turn on IPv6 for the relay's Docker network first, and open the port over IPv6 last. Docker then shows the relay each caller's own address. This needs Docker Engine 27 or later, which gives the network an IPv6 range by itself. Leave Docker's `ip6tables` setting at its default, on, because without it Docker hides the callers again.
+Devices that also have IPv4 need nothing more. For devices with only IPv6, turn on IPv6 for the relay's Docker network first, and open the port over IPv6 last. Docker then shows the relay each caller's own address. This needs Docker Engine 27 or later, which gives the network an IPv6 range by itself. Leave Docker's `ip6tables` setting on, as it is by default, because without it Docker hides the callers again.
 
 1. Add the network at the end of `compose.yaml`, and add the IPv6 range of your devices to `ACCEPTED_NETWORKS`. Put your own range in place of `fd12:3456:789a::/64`. Leave the port as it is.
 
