@@ -88,7 +88,7 @@ expect closed "${LAN6}a" "[${LAN6}1]:$PORT" \
 
 # The setup in docs/hardening.md for devices with only IPv6: Docker passes each
 # caller's own address on, so ACCEPTED_NETWORKS decides.
-start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[::]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
+start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[${LAN6}1]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
 expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
   'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
 expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \

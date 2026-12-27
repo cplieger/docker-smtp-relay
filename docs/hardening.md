@@ -16,7 +16,7 @@ Do not shorten the port to `"25:25"`. Docker then opens it over IPv6 too. Docker
 
 Devices that also have IPv4 need nothing more. For devices with only IPv6, turn on IPv6 for the relay's Docker network first, and open the port over IPv6 last. Docker then shows the relay each caller's own address. This needs Docker Engine 27 or later, which gives the network an IPv6 range by itself. Leave Docker's `ip6tables` setting on, as it is by default, because without it Docker hides the callers again.
 
-1. Add the network at the end of `compose.yaml`, and add the IPv6 range of your devices to `ACCEPTED_NETWORKS`. Put your own range in place of `fd12:3456:789a::/64`. Leave the port as it is.
+1. Look at the port in `compose.yaml`. It must begin with an IPv4 address, such as `"0.0.0.0:25:25"`. If it says `"25:25"`, change it first. Then add the network at the end of the file, and add the IPv6 range of your devices to `ACCEPTED_NETWORKS`. Put your own range in place of `fd12:3456:789a::/64`.
 
    ```yaml
    services:
@@ -31,8 +31,8 @@ Devices that also have IPv4 need nothing more. For devices with only IPv6, turn 
 
 2. Run `docker compose down`, then `docker compose up -d`. With `up` alone, an older Compose keeps the old network.
 3. Run `docker exec smtp-relay ip -6 addr show scope global`. It must print a line with `inet6`. If it prints nothing, the network has no IPv6, so stop here.
-4. Add `- "[::]:25:25"` below the first line under `ports`, and run `docker compose up -d` again.
-5. Send a message from one of these devices, then run `docker logs smtp-relay`. The `connect from` line of that message must show the device's own address. If it shows another one, remove the `[::]` line and run `docker compose up -d`.
+4. Below the first line under `ports`, add one with your host's own address in that range, such as `- "[fd12:3456:789a::10]:25:25"`, and run `docker compose up -d` again. Do not use `[::]`, because it opens the port on every IPv6 address of the host, the public ones too. If the range is a public one, which means it starts with 2 or 3, first block port 25 from the internet in your router or firewall.
+5. Send a message from one of these devices, then run `docker logs smtp-relay`. The `connect from` line of that message must show the device's own address. If it shows another one, remove the line you added in step 4 and run `docker compose up -d`. If you can, also send one from an address outside `ACCEPTED_NETWORKS`. The relay must refuse it with `Access denied`.
 
 ## Checks before Postfix starts
 
@@ -42,7 +42,7 @@ The relay checks every setting before it writes the Postfix configuration, and a
 - Ports, sizes and timeouts must be whole numbers inside their range, and an over-long number is refused before the range check.
 - Host names, file paths and `CONF_DIR` refuse shell metacharacters.
 - `RELAY_HOST` refuses nested brackets and an opening bracket without a matching close. Any other stray bracket and a `host:port` value draw a warning, because the port belongs in `RELAY_PORT`.
-- `ACCEPTED_NETWORKS` refuses `0.0.0.0/0`, `::/0`, entries without a prefix and prefixes wider than /8, so no single entry opens the relay to everyone. An IPv4 entry with a leading-zero octet and an IPv6 entry with a second `/` are refused, because Postfix would never match them. An entry outside private address space draws a warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
+- `ACCEPTED_NETWORKS` refuses `0.0.0.0/0`, `::/0`, entries without a prefix and prefixes wider than /8, so one mistyped entry cannot name the whole internet. An IPv4 entry with a leading-zero octet and an IPv6 entry with a second `/` are refused, because Postfix would never match them. An entry outside private address space draws a warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
 - `SMTP_TLS_SECURITY_LEVEL` must be one of the listed levels, and the fingerprint, inbound TLS and port 465 settings must fit the level, as [Configuration](configuration.md) describes.
 - `RELAY_LOGIN` and `RELAY_PASSWORD` must be set together or not at all. The login must not contain a colon, start with whitespace or end with a newline, and the password must not end with whitespace. Postfix stores the pair as `<relayhost> <login>:<password>` and trims or splits at those positions, so each of them would send a login that differs from the one you set. Every position the store keeps is accepted, so a Gmail App Password works with its spaces exactly as issued.
 
