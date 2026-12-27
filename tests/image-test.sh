@@ -73,6 +73,8 @@ docker network create --ipv6 --subnet "$LAN6/64" \
   -o com.docker.network.bridge.gateway_mode_ipv6=routed "$ID-lan" >/dev/null
 docker network create --ipv6=false "$ID-v4" >/dev/null
 docker network create --ipv6 "$ID-v6" >/dev/null
+# A second IPv6 address of this machine, where the port must stay closed.
+other6=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-v6" | grep -F : | cut -d/ -f1)
 lan4=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-lan" | grep -F .)
 
 # The example's port on a network without IPv6, which is Docker's default, and
@@ -88,10 +90,12 @@ expect closed "${LAN6}a" "[${LAN6}1]:$PORT" \
 
 # The setup in docs/hardening.md for devices with only IPv6: Docker passes each
 # caller's own address on, so ACCEPTED_NETWORKS decides.
-start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[${LAN6}1]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
+start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[::]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
 expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
   'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
 expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \
   'the relay does not refuse a caller whose IPv6 address is not in ACCEPTED_NETWORKS'
+expect closed "${LAN6}a" "[$other6]:$PORT" \
+  'the port is open on an IPv6 address of the machine that nobody published'
 
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"
