@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Who can send mail over IPv6 through a published port, on this machine's Docker.
 # Usage: tests/image-test.sh [IMAGE] (default: docker-smtp-relay:smoke). While it
-# runs, port 18025 is open on every address of the machine.
+# runs, port 18025 is open on every IPv4 address of the machine.
 #
 # A Docker network in routed mode stands in for the LAN, because a container in it
 # calls out from its own address, as a device does. No message leaves the
@@ -74,7 +74,8 @@ docker network create --ipv6 --subnet "$LAN6/64" \
 docker network create --ipv6=false "$ID-v4" >/dev/null
 docker network create --ipv6 "$ID-v6" >/dev/null
 # A second IPv6 address of this machine, where the port must stay closed.
-other6=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-v6" | grep -F : | cut -d/ -f1)
+other6=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-v6" | grep -F : | cut -d/ -f1) \
+  || fail 'Docker gave the second network no IPv6 gateway, so there is no second address to test'
 lan4=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-lan" | grep -F .)
 
 # The example's port on a network without IPv6, which is Docker's default, and
@@ -90,6 +91,9 @@ expect closed "${LAN6}a" "[${LAN6}1]:$PORT" \
 
 # The setup in docs/hardening.md for devices with only IPv6: Docker passes each
 # caller's own address on, so ACCEPTED_NETWORKS decides.
+if grep -qF -- '- "[::]:25:25"' docs/hardening.md; then
+  fail 'docs/hardening.md opens the port on every IPv6 address'
+fi
 start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[${LAN6}1]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
 expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
   'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'

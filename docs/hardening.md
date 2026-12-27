@@ -4,7 +4,9 @@ This page is for readers who run docker-smtp-relay on a shared or internet-facin
 
 ## Network exposure
 
-The example compose file publishes `0.0.0.0:25:25`, which opens the SMTP listener on every IPv4 address of the host. `ACCEPTED_NETWORKS` only decides who may send mail through the relay. Anyone who reaches the port can still connect, so internet scanners can reach Postfix's SMTP parser. On a host with an internet-facing interface, publish the port on a LAN address only, for example `ports: ["192.0.2.10:25:25"]`, or block TCP port 25 before it reaches the host, in your router or your provider's firewall, or both. ufw on the host does not stop it, because [Docker's ports go around ufw](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw).
+The example compose file publishes `0.0.0.0:25:25`, which opens the SMTP listener on every IPv4 address of the host. `ACCEPTED_NETWORKS` only decides who may send mail through the relay. Anyone who reaches the port can still connect, so internet scanners can reach Postfix's SMTP parser.
+
+On a host with an internet-facing interface, publish the port on a LAN address only, for example `ports: ["192.0.2.10:25:25"]`, or block TCP port 25 before it reaches the host, in your router or your provider's firewall, or both. ufw and firewalld on the host do not stop it, because [Docker's ports go around ufw](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw) and [Docker lets its networks through firewalld](https://docs.docker.com/engine/network/packet-filtering-firewalls/#integration-with-firewalld).
 
 The metrics port, when `METRICS_PORT` is set, has no login and shows queue sizes and ages, not message content or addresses. Publish it on a LAN address only, such as `"192.0.2.10:9154:9154"`, where your Prometheus reaches it.
 
@@ -16,7 +18,7 @@ Do not shorten the port to `"25:25"`. Docker then opens it over IPv6 too. Docker
 
 Devices that also have IPv4 need nothing more. For devices with only IPv6, turn on IPv6 for the relay's Docker network first, then open the port over IPv6, and allow your devices last. Docker then shows the relay each caller's own address. This needs Docker Engine 27 or later, which gives the network an IPv6 range by itself. Leave Docker's `ip6tables` setting on, as it is by default, because without it Docker hides the callers again.
 
-1. Look at the port in `compose.yaml`. It must begin with an IPv4 address, such as `"0.0.0.0:25:25"`. If it says `"25:25"`, change it first. Then add the network at the end of the file.
+1. Look at the lines under `ports` in `compose.yaml`. Each must begin with an IPv4 address, such as `"0.0.0.0:25:25"`. Change `"25:25"` first, and remove a line with `[::]`. If `ACCEPTED_NETWORKS` already names an IPv6 range, take it out until step 6. Then add the network at the end of the file. If the file already has a `networks:` part, add only the lines below `networks:` to it.
 
    ```yaml
    networks:
@@ -26,9 +28,11 @@ Devices that also have IPv4 need nothing more. For devices with only IPv6, turn 
 
 2. Run `docker compose down`, then `docker compose up -d`. With `up` alone, an older Compose keeps the old network.
 3. Run `docker exec smtp-relay ip -6 addr show scope global`. It must print a line with `inet6`. If it prints nothing, the network has no IPv6, so stop here.
-4. Below the first line under `ports`, add one with your host's own IPv6 address in the range of your devices, such as `- "[fd12:3456:789a::10]:25:25"`, and run `docker compose up -d` again. Do not use `[::]`, because it opens the port on every IPv6 address of the host, the public ones too. If the range is a public one, which means it starts with 2 or 3, first block port 25 from the internet in your router.
-5. Send a message from one of these devices, then run `docker logs smtp-relay`. The relay must refuse the message with `Access denied`, because the range is not allowed yet, and the `connect from` line must show the device's own address. If the relay takes the message or shows another address, remove the line you added in step 4 and run `docker compose up -d`.
-6. Add the range of your devices to `ACCEPTED_NETWORKS`, such as `"192.168.0.0/16 fd12:3456:789a::/64"`, run `docker compose up -d` and send again. The relay now takes the message.
+4. If the range of your devices is a public one, which means it starts with 2 or 3, first block port 25 from the internet in your router or your provider's firewall. Then add a line below the first one under `ports` with your host's own IPv6 address in that range, such as `- "[fd12:3456:789a::10]:25:25"`, and run `docker compose up -d` again. Use an address that does not change. While the host lacks it, the relay does not start, for IPv4 devices either. Do not use `[::]`, because it opens the port on every IPv6 address of the host, the public ones too.
+5. Before anything else, let one of these devices send a message to that address, then run `docker logs smtp-relay`. The relay must refuse the message with `Access denied`, because the range is not allowed yet, and the `connect from` line must show the device's own address. If the relay takes the message, shows another address or shows no new line, remove the line you added in step 4 and run `docker compose up -d`.
+6. Add the range of your devices, and nothing wider, to `ACCEPTED_NETWORKS`, such as `"192.168.0.0/16 fd12:3456:789a::/64"`, run `docker compose up -d` and send again. The relay now takes the message. Do not use `fd00::/8`, because Docker's own networks lie in it.
+
+Keep the `networks` part for as long as the IPv6 line stands under `ports`. Without it Docker hides the callers again, and a stranger who reaches the port could send mail.
 
 ## Checks before Postfix starts
 
