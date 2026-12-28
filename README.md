@@ -83,7 +83,7 @@ Every setting is an environment variable, checked each time the container starts
 | --- | --- | --- |
 | `RELAY_HOST` | Your provider's SMTP server, such as `email-smtp.us-east-1.amazonaws.com`, `smtp.gmail.com` or `smtp.mailgun.org` | required |
 | `RELAY_LOGIN` | SMTP username, set together with `RELAY_PASSWORD`. For a server that needs no login, delete both lines from the compose file | _(unset)_ |
-| `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace | _(unset)_ |
+| `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace. `RELAY_PASSWORD_FILE` reads it from a secret file instead | _(unset)_ |
 | `RELAY_PORT` | `587` for STARTTLS, `465` for implicit TLS, which email settings often call SSL. With `465`, the relay refuses the `SMTP_TLS_SECURITY_LEVEL` values `none`, `may` and `dane` | `587` |
 | `SMTP_TLS_SECURITY_LEVEL` | How the relay checks your provider's certificate. `secure` checks the chain and the host name | `secure` |
 | `ACCEPTED_NETWORKS` | Space-separated IPv4 or IPv6 networks, in CIDR form, allowed to send through the relay. The relay refuses `0.0.0.0/0`, `::/0` and any prefix shorter than /8 | `192.168.0.0/16 172.16.0.0/12 10.0.0.0/8` |

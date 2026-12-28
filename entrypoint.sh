@@ -54,6 +54,50 @@ apply_defaults() {
   : "${METRICS_PORT:=}"
 }
 
+# load_relay_password -- RELAY_PASSWORD_FILE, once set, decides alone: an empty
+# name, a file that cannot be read and a blank one stop the start, and never fall
+# back to RELAY_PASSWORD. One trailing line ending is the file's, not the
+# password's. render only needs to know that there is one.
+load_relay_password() {
+  if [ "${RELAY_PASSWORD_FILE+x}" != x ]; then
+    return 0
+  fi
+  case "$RELAY_PASSWORD_FILE" in
+    *[![:space:]]*) ;;
+    *)
+      printf 'level=error msg="RELAY_PASSWORD_FILE is set and names no file; give it the path of the password file, or remove it"\n' >&2
+      exit 2
+      ;;
+  esac
+  if [ -n "$RELAY_PASSWORD" ]; then
+    printf 'level=warn msg="RELAY_PASSWORD is ignored because RELAY_PASSWORD_FILE is set; remove it"\n' >&2
+  fi
+  if [ "$MODE" != run ]; then
+    RELAY_PASSWORD=from-file
+    return 0
+  fi
+  if [ ! -f "$RELAY_PASSWORD_FILE" ] || [ ! -r "$RELAY_PASSWORD_FILE" ]; then
+    printf 'level=error msg="RELAY_PASSWORD_FILE does not name a readable file (is the volume mounted?)"\n' >&2
+    exit 2
+  fi
+  # The x keeps the line endings a command substitution would drop.
+  RELAY_PASSWORD=$(
+    cat -- "$RELAY_PASSWORD_FILE"
+    printf x
+  )
+  RELAY_PASSWORD=${RELAY_PASSWORD%x}
+  RELAY_PASSWORD=${RELAY_PASSWORD%"
+"}
+  RELAY_PASSWORD=${RELAY_PASSWORD%"$(printf '\r')"}
+  case "$RELAY_PASSWORD" in
+    *[![:space:]]*) ;;
+    *)
+      printf 'level=error msg="the file RELAY_PASSWORD_FILE names is blank"\n' >&2
+      exit 2
+      ;;
+  esac
+}
+
 # Exit-2 precedence is load-bearing across these helpers: the RELAY_HOST
 # required check must fire before the SASL both-or-neither check, and the
 # cleartext-TLS guard after the ACCEPTED_NETWORKS checks.
@@ -259,6 +303,10 @@ validate_smtpd_tls_files() {
     return 0
   fi
   for _tls_file in "$SMTPD_TLS_CERT_FILE" "$SMTPD_TLS_KEY_FILE"; do
+    if [ -L "$_tls_file" ] && [ ! -e "$_tls_file" ]; then
+      printf 'level=error msg="inbound TLS cert/key is a link whose target is not in the container; mount the folder that holds both, for certbot the whole /etc/letsencrypt and not live/ alone" path="%s"\n' "$(sanitize_token "$_tls_file")" >&2
+      exit 2
+    fi
     if [ ! -f "$_tls_file" ] || [ ! -r "$_tls_file" ]; then
       printf 'level=error msg="inbound TLS cert/key must be an existing readable file (is the volume mounted?)" path="%s"\n' "$(sanitize_token "$_tls_file")" >&2
       exit 2
@@ -611,6 +659,7 @@ render_main_cf() {
 
 render_config() {
   apply_defaults
+  load_relay_password
   validate_config
   compute_relayhost
   compute_tls_wrappermode
