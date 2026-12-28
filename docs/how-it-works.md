@@ -5,7 +5,7 @@ This page describes the design of docker-smtp-relay and what happens each time t
 ## Design
 
 - The relay only forwards mail. It does no local delivery, keeps no mailboxes and routes no inbound mail from the internet. Mail addressed to `localhost` is never delivered locally, and everything your apps send goes to the one server in `RELAY_HOST`.
-- Configuration comes from environment variables only. The entrypoint writes `main.cf` and the recipient filter from them at every start, so there is no Postfix file to learn or keep in step.
+- Configuration comes from environment variables, and the password from a file if you name one. The entrypoint writes `main.cf` and the recipient filter from them at every start, so there is no Postfix file to learn or keep in step.
 - Every setting is checked before Postfix starts. A bad value stops the container with a log line, instead of starting a relay that is set up wrong.
 - Postfix is the container's main process, started in the foreground with `postfix start-fg`, so Docker's stop signal reaches it directly. When it stops, the container exits and Docker's restart policy starts it again, with no supervisor in between.
 - With `METRICS_PORT` set, the entrypoint also starts one background process, the queue reader, just before Postfix. It runs as the unprivileged `smtp-metrics` user with the `postdrop` group, which `postqueue` needs to read the queue under no-new-privileges. Nothing restarts it, and Postfix ends it when the container stops. [Monitoring and alerts](monitoring.md#metrics) describes what it does.

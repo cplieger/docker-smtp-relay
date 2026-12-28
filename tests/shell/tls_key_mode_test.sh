@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # validate_smtpd_tls_files(): a TLS key everyone can read is one warning with its
-# fix, and one only its owner or group can read logs nothing.
+# fix, one only its owner or group can read logs nothing, and a link that leads
+# nowhere stops the start with what to mount.
 
 # Lint:
 #   SC2015: lib.sh's ok/no return 0, so `[ c ] && ok || no` cannot misfire.
@@ -12,6 +13,7 @@ set -u
 . "$(dirname -- "$0")/lib.sh"
 new_workdir >/dev/null
 
+load_function warn_public_file
 load_function validate_smtpd_tls_files
 sanitize_token() { printf '%s' "$1"; }
 
@@ -37,5 +39,12 @@ ln -s key.pem "$WORK/link.pem"
 SMTPD_TLS_KEY_FILE=$WORK/link.pem
 log=$(validate_smtpd_tls_files 2>&1)
 [ -z "$log" ] && ok "a link to a key at mode 640 logs nothing" || no "a link to a key at mode 640" "got: $log"
+
+# Only live/ is mounted, so the target is not there.
+rm "$WORK/key.pem"
+rc=0
+log=$(validate_smtpd_tls_files 2>&1) || rc=$?
+[ "$rc" -eq 2 ] && printf '%s' "$log" | grep -q 'is a link whose target is not in the container; mount the folder that holds both' \
+  && ok "a link that leads nowhere stops the start and says what to mount" || no "a link that leads nowhere" "rc=$rc log: $log"
 
 report

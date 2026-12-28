@@ -178,6 +178,12 @@ check_ok sasl \
   RELAY_LOGIN=AKIAEXAMPLE \
   RELAY_PASSWORD=secret-token
 
+# The same config when the password stands in a file, which render does not need.
+check_ok sasl \
+  RELAY_HOST=email-smtp.us-east-1.amazonaws.com \
+  RELAY_LOGIN=AKIAEXAMPLE \
+  RELAY_PASSWORD_FILE=/run/secrets/absent
+
 check_ok recipients \
   RELAY_HOST=smtp.example.com \
   "RECIPIENT_RESTRICTIONS=alerts@example.com example.org /^ops@example\.net$/"

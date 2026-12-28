@@ -52,7 +52,7 @@ Recipient entries are escaped before they become Postfix patterns, and the recip
 
 With a login set, the relay writes it to a file under a umask of 077, turns it into the Postfix lookup table that only root can read, and deletes the plaintext file. A trap removes the plaintext file too when a step fails or the container is stopped during that step. The relay then removes the login and password from its own environment before Postfix starts.
 
-The values stay in the container's configuration, so anyone who can run `docker inspect` on the host can read them. The relay reads settings from environment variables only, with no file-based secret form. Keep the password in an `.env` file that only you can read, as [Secrets in files](https://github.com/cplieger/docs/blob/main/docs/hardening.md#secrets-in-files) shows.
+A password in `RELAY_PASSWORD` stays in the container's configuration, so anyone who can run `docker inspect` on the host can read it. Set `RELAY_PASSWORD_FILE` to read it from a file instead, as [Secrets in files](https://github.com/cplieger/docs/blob/main/docs/hardening.md#secrets-in-files) shows. The relay warns when everyone can read that file.
 
 ## TLS
 

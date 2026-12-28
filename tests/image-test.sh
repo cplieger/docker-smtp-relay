@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Who can send mail over IPv6 through a published port, on this machine's Docker.
+# Who can send mail over IPv6 through a published port, on this machine's Docker,
+# and what a renewed certificate does.
 # Usage: tests/image-test.sh [IMAGE] (default: docker-smtp-relay:smoke). While it
 # runs, port 18025 is open on every IPv4 address of the machine.
 #
@@ -21,6 +22,7 @@ cleanup() {
   fi
   docker rm -f "$ID" >/dev/null 2>&1 || true
   docker network rm "$ID-lan" "$ID-v4" "$ID-v6" >/dev/null 2>&1 || true
+  rm -rf "${certs:-}"
 }
 trap 'exit 143' TERM HUP
 trap cleanup EXIT
@@ -101,5 +103,46 @@ expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \
   'the relay does not refuse a caller whose IPv6 address is not in ACCEPTED_NETWORKS'
 expect closed "${LAN6}a" "[$other6]:$PORT" \
   'the port is open on an IPv6 address of the machine that nobody published'
+
+# A renewed certificate, laid out as certbot does: live/ holds links into
+# archive/, and a renewal turns them to the next file. Postfix reads the files in
+# each new process for port 25, and a process ends after 100 connections.
+certs=$(mktemp -d)
+make_cert() {
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=mail.invalid" \
+    -keyout "$certs/archive/mail/privkey$1.pem" -out "$certs/archive/mail/fullchain$1.pem" 2>/dev/null
+  ln -sfn "../../archive/mail/privkey$1.pem" "$certs/live/mail/privkey.pem"
+  ln -sfn "../../archive/mail/fullchain$1.pem" "$certs/live/mail/fullchain.pem"
+}
+serial() { openssl x509 -noout -serial; }
+offered() {
+  openssl s_client -starttls smtp -connect "127.0.0.1:$PORT" </dev/null 2>/dev/null | serial
+}
+mkdir -p "$certs/archive/mail" "$certs/live/mail"
+chmod 755 "$certs"
+make_cert 1
+start_relay "$ID-v4" -p "127.0.0.1:$PORT:25" -v "$certs:/etc/letsencrypt:ro" \
+  -e SMTPD_TLS_CERT_FILE=/etc/letsencrypt/live/mail/fullchain.pem \
+  -e SMTPD_TLS_KEY_FILE=/etc/letsencrypt/live/mail/privkey.pem
+first=$(serial <"$certs/archive/mail/fullchain1.pem")
+[ -n "$first" ] && [ "$(offered)" = "$first" ] || fail 'the relay does not offer the mounted certificate'
+make_cert 2
+second=$(serial <"$certs/archive/mail/fullchain2.pem")
+[ -n "$second" ] && [ "$second" != "$first" ] || fail 'the test made no second certificate'
+for _ in $(seq 1 300); do
+  got=$(offered) || continue
+  [ "$got" = "$second" ] && break
+done
+[ "$got" = "$second" ] || fail 'the relay still offers the old certificate 300 connections after a renewal'
+
+# Only live/ is mounted: the links lead nowhere, and the start says so.
+docker rm -f "$ID" >/dev/null
+docker run -d --name "$ID" -e RELAY_HOST=relay.invalid -v "$certs/live:/etc/letsencrypt/live:ro" \
+  -e SMTPD_TLS_CERT_FILE=/etc/letsencrypt/live/mail/fullchain.pem \
+  -e SMTPD_TLS_KEY_FILE=/etc/letsencrypt/live/mail/privkey.pem "$IMAGE" >/dev/null
+rc=$(timeout 30 docker wait "$ID") || rc='none within 30s'
+[ "$rc" = 2 ] || fail "a certificate link that leads nowhere ends the start with $rc, want 2"
+grep -q 'is a link whose target is not in the container' <<<"$(docker logs "$ID" 2>&1)" || fail 'the start does not explain the link'
+printf 'a renewed certificate is offered without a restart, a dead link is explained\n'
 
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"

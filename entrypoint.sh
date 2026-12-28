@@ -54,6 +54,87 @@ apply_defaults() {
   : "${METRICS_PORT:=}"
 }
 
+# warn_public_file PATH WHAT -- everyone can read a file that holds a secret. A
+# group is the operator's choice (e.g. a cert-renewal sidecar's group), so it logs
+# nothing.
+warn_public_file() {
+  if ! _file_mode=$(stat -L -c %a -- "$1" 2>/dev/null); then
+    printf 'level=warn msg="could not read the mode of the %s, so nothing tells whether everyone can read it" path="%s"\n' \
+      "$2" "$(sanitize_token "$1")" >&2
+    return 0
+  fi
+  case "$_file_mode" in
+    *[4-7])
+      printf 'level=warn msg="everyone can read the %s" path="%s" mode=%s hint="run chmod o= on it"\n' \
+        "$2" "$(sanitize_token "$1")" "$_file_mode" >&2
+      ;;
+  esac
+}
+
+# load_relay_password -- RELAY_PASSWORD_FILE, once set, decides alone: an empty
+# name, a file that cannot be read and a blank one stop the start, and never fall
+# back to RELAY_PASSWORD. One trailing line ending is the file's, not the
+# password's. render only needs to know that there is one.
+load_relay_password() {
+  if [ "${RELAY_PASSWORD_FILE+x}" != x ]; then
+    return 0
+  fi
+  case "$RELAY_PASSWORD_FILE" in
+    *[![:space:]]*) ;;
+    *)
+      printf 'level=error msg="RELAY_PASSWORD_FILE is set and names no file; give it the path of the password file, or remove it"\n' >&2
+      exit 2
+      ;;
+  esac
+  if [ -n "$RELAY_PASSWORD" ]; then
+    printf 'level=warn msg="RELAY_PASSWORD is ignored because RELAY_PASSWORD_FILE is set; remove it"\n' >&2
+  fi
+  if [ "$MODE" != run ]; then
+    RELAY_PASSWORD=from-file
+    return 0
+  fi
+  # A shell drops a NUL without a word, and a file saved as UTF-16 is full of them.
+  _bytes=''
+  if [ -f "$RELAY_PASSWORD_FILE" ]; then
+    _bytes=$(wc -c 2>/dev/null <"$RELAY_PASSWORD_FILE") || _bytes=''
+  fi
+  if [ -n "$_bytes" ] && [ "$_bytes" -gt 4096 ]; then
+    printf 'level=error msg="the file RELAY_PASSWORD_FILE names is larger than 4096 bytes, so it is not the password alone"\n' >&2
+    exit 2
+  fi
+  # The x keeps the line endings a command substitution would drop.
+  if [ -z "$_bytes" ] || ! RELAY_PASSWORD=$(cat -- "$RELAY_PASSWORD_FILE" 2>/dev/null && printf x); then
+    printf 'level=error msg="RELAY_PASSWORD_FILE does not name a readable file (is the volume mounted?)"\n' >&2
+    exit 2
+  fi
+  if [ "$(tr -d '\000' 2>/dev/null <"$RELAY_PASSWORD_FILE" | wc -c)" -ne "$_bytes" ]; then
+    printf 'level=error msg="the file RELAY_PASSWORD_FILE names is not plain text; save it as UTF-8"\n' >&2
+    exit 2
+  fi
+  RELAY_PASSWORD=${RELAY_PASSWORD%x}
+  _lf='
+'
+  _crlf="$(printf '\r')$_lf"
+  case "$RELAY_PASSWORD" in
+    *"$_crlf") RELAY_PASSWORD=${RELAY_PASSWORD%"$_crlf"} ;;
+    *"$_lf") RELAY_PASSWORD=${RELAY_PASSWORD%"$_lf"} ;;
+  esac
+  case "$RELAY_PASSWORD" in
+    *[![:space:]]*) ;;
+    *)
+      printf 'level=error msg="the file RELAY_PASSWORD_FILE names is blank"\n' >&2
+      exit 2
+      ;;
+  esac
+  case "$RELAY_PASSWORD" in
+    *"$_lf"* | *[[:space:]])
+      printf 'level=error msg="the file RELAY_PASSWORD_FILE names must hold the password alone, on one line with no space behind it"\n' >&2
+      exit 2
+      ;;
+  esac
+  warn_public_file "$RELAY_PASSWORD_FILE" 'password file'
+}
+
 # Exit-2 precedence is load-bearing across these helpers: the RELAY_HOST
 # required check must fire before the SASL both-or-neither check, and the
 # cleartext-TLS guard after the ACCEPTED_NETWORKS checks.
@@ -259,6 +340,10 @@ validate_smtpd_tls_files() {
     return 0
   fi
   for _tls_file in "$SMTPD_TLS_CERT_FILE" "$SMTPD_TLS_KEY_FILE"; do
+    if [ -L "$_tls_file" ] && [ ! -e "$_tls_file" ]; then
+      printf 'level=error msg="inbound TLS cert/key is a link whose target is not in the container; mount the folder that holds both, for certbot the whole /etc/letsencrypt and not live/ alone" path="%s"\n' "$(sanitize_token "$_tls_file")" >&2
+      exit 2
+    fi
     if [ ! -f "$_tls_file" ] || [ ! -r "$_tls_file" ]; then
       printf 'level=error msg="inbound TLS cert/key must be an existing readable file (is the volume mounted?)" path="%s"\n' "$(sanitize_token "$_tls_file")" >&2
       exit 2
@@ -275,19 +360,7 @@ validate_smtpd_tls_files() {
     printf 'level=warn msg="inbound TLS key file does not contain a PEM PRIVATE KEY block (cert and key swapped, or not PEM?)" path="%s"\n' \
       "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" >&2
   fi
-  # A key everyone can read is a warning. A group is the operator's choice
-  # (e.g. a cert-renewal sidecar's group), so it logs nothing.
-  if ! _key_mode=$(stat -L -c %a -- "$SMTPD_TLS_KEY_FILE" 2>/dev/null); then
-    _key_mode=''
-    printf 'level=warn msg="could not read inbound TLS key file mode; the check for a key everyone can read was skipped" path="%s"\n' \
-      "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" >&2
-  fi
-  case "$_key_mode" in
-    *[4-7])
-      printf 'level=warn msg="everyone can read the inbound TLS key file" path="%s" mode=%s hint="run chmod o= on it"\n' \
-        "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" "$_key_mode" >&2
-      ;;
-  esac
+  warn_public_file "$SMTPD_TLS_KEY_FILE" 'inbound TLS key file'
 }
 
 validate_runtime_config() {
@@ -611,6 +684,7 @@ render_main_cf() {
 
 render_config() {
   apply_defaults
+  load_relay_password
   validate_config
   compute_relayhost
   compute_tls_wrappermode
