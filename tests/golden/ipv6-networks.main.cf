@@ -8,7 +8,7 @@ mydestination = localhost
 # mydestination so an unknown localhost recipient is still rejected at RCPT
 # rather than silently forwarded upstream.
 local_transport = error: local mail delivery is disabled
-mynetworks = 127.0.0.0/8 [::1]/128 192.168.0.0/16 [fd00::]/8
+mynetworks = 127.0.0.0/8 [::1]/128 192.168.0.0/16 [fd00::]/8 192.168.5.5 [fd12::5] [fd12:1::]/64
 inet_interfaces = all
 
 relayhost = [smtp.example.com]:587

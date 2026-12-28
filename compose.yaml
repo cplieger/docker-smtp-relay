@@ -1,7 +1,7 @@
 # Example compose for docker-smtp-relay. See docs/configuration.md and docs/hardening.md for all configuration options and hardening.
 services:
   smtp-relay:
-    image: ghcr.io/cplieger/docker-smtp-relay:latest
+    image: ghcr.io/cplieger/docker-smtp-relay:v3
     container_name: smtp-relay
     restart: unless-stopped
 

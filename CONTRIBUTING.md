@@ -8,6 +8,7 @@ The [shared rules](https://github.com/cplieger/.github/blob/main/CONTRIBUTING.md
 - Nothing `render_config` calls, in `entrypoint.sh` or `recipient-filter.sh`, runs Postfix, writes a secret or opens a connection. The golden tests run that path without Postfix, and CI runs them only inside the image, so CI can miss the break.
 - Write every new log line as a `level=... msg="..."` record. The README and `docs/monitoring.md` quote the startup lines that readers search for, so a change to a quoted line updates those pages in the same commit.
 - A package the Dockerfile's `base` stage adds, its dependencies included, needs its name on a line of `licenses/APK-MANIFEST`. The build fails when a package is installed but not listed, listed but not installed, or has no license text.
+- Do not add a check for something Postfix refuses clearly by itself when it starts or when `postmap` reads a table. The checks here are for what is unsafe, and for what Postfix would only show at the first mail.
 
 ## Checks
 

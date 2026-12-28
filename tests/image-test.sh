@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Who can send mail over IPv6 through a published port, on this machine's Docker,
-# and what a renewed certificate does.
+# what a renewed certificate does, and what Postfix says about wrong settings.
 # Usage: tests/image-test.sh [IMAGE] (default: docker-smtp-relay:smoke). While it
 # runs, port 18025 is open on every IPv4 address of the machine.
 #
@@ -135,14 +135,45 @@ for _ in $(seq 1 300); do
 done
 [ "$got" = "$second" ] || fail 'the relay still offers the old certificate 300 connections after a renewal'
 
+# refused WANT DOCKER_ARG... -- the start ends with 2 and WANT in the log.
+refused() {
+  local rc
+  docker rm -f "$ID" >/dev/null 2>&1 || true
+  docker run -d --name "$ID" -e RELAY_HOST=relay.invalid "${@:2}" "$IMAGE" >/dev/null
+  rc=$(timeout 30 docker wait "$ID") || rc='none within 30s'
+  if [ "$rc" != 2 ] || ! grep -qF -- "$1" <<<"$(docker logs "$ID" 2>&1)"; then
+    fail "the start with ${*:2} ends with $rc, want 2 and \"$1\""
+  fi
+  printf 'refused: %s\n' "${*:2}"
+}
+
 # Only live/ is mounted: the links lead nowhere, and the start says so.
-docker rm -f "$ID" >/dev/null
-docker run -d --name "$ID" -e RELAY_HOST=relay.invalid -v "$certs/live:/etc/letsencrypt/live:ro" \
+refused 'is a link whose target is not in the container' -v "$certs/live:/etc/letsencrypt/live:ro" \
   -e SMTPD_TLS_CERT_FILE=/etc/letsencrypt/live/mail/fullchain.pem \
-  -e SMTPD_TLS_KEY_FILE=/etc/letsencrypt/live/mail/privkey.pem "$IMAGE" >/dev/null
-rc=$(timeout 30 docker wait "$ID") || rc='none within 30s'
-[ "$rc" = 2 ] || fail "a certificate link that leads nowhere ends the start with $rc, want 2"
-grep -q 'is a link whose target is not in the container' <<<"$(docker logs "$ID" 2>&1)" || fail 'the start does not explain the link'
-printf 'a renewed certificate is offered without a restart, a dead link is explained\n'
+  -e SMTPD_TLS_KEY_FILE=/etc/letsencrypt/live/mail/privkey.pem
+
+# Postfix's own words about a network and a pattern.
+refused 'perhaps you should use 192.168.1.0/24 instead' -e 'ACCEPTED_NETWORKS=10.0.0.0/8 192.168.1.5/24'
+refused 'bad network value in 192.168.010.0/24' -e ACCEPTED_NETWORKS=192.168.010.0/24
+refused 'bad network value in fd00::/8/9' -e ACCEPTED_NETWORKS=fd00::/8/9
+refused 'bad mask length in 10.0.0.0/33' -e ACCEPTED_NETWORKS=10.0.0.0/33
+everybody='probably lets everybody through'
+for pattern in '/.*/' '/@/' '//' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/'; do
+  refused "$everybody" -e "RECIPIENT_RESTRICTIONS=ops@example.com $pattern"
+done
+refused 'no entry of RECIPIENT_RESTRICTIONS can be used' -e 'RECIPIENT_RESTRICTIONS=/[/ /a/z /open'
+
+# A list with good entries starts on those. Single addresses need no prefix.
+start_relay "$ID-v4" -e 'ACCEPTED_NETWORKS=10.0.0.0/8 192.168.5.5 fd00::5 fd00::/64 [fd00:1::]/64' \
+  -e 'RECIPIENT_RESTRICTIONS=ops@example.com .example.org /[A-Z]/i /(open/ /.*@example\.net$/!/^noreply@/'
+log=$(docker logs "$ID" 2>&1)
+for want in 'it is left out" entry=".example.org"' 'line 4: Missing' 'recipient filtering configured" rules=3'; do
+  grep -qF -- "$want" <<<"$log" || fail "the start does not log '$want'"
+done
+for address in ops@example.com:OK OPS@EXAMPLE.COM:OK ops@example.org:REJECT Ann@example.org:OK ann@example.net:OK noreply@example.net:REJECT; do
+  [ "$(docker exec "$ID" postmap -q "${address%:*}" regexp:/etc/postfix/recipient_access)" = "${address#*:}" ] \
+    || fail "the filter does not answer $address"
+done
+printf 'the recipient filter lets the listed recipients through\n'
 
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"

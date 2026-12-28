@@ -150,8 +150,6 @@ validate_field_check() {
       _vfc_range="${3#range=}"
       validate_range "$1" "$2" "${_vfc_range%%:*}" "${_vfc_range#*:}"
       ;;
-    rcptrules) validate_recipient_rule_count "$1" "$2" ;;
-    rcptbytes) validate_recipient_byte_length "$1" "$2" ;;
     *)
       printf 'level=error msg="unknown validation check" var=%s check=%s\n' "$1" "$3" >&2
       return 1
@@ -160,8 +158,7 @@ validate_field_check() {
 }
 
 # Format: VAR_NAME:check[,check...]
-# Checks: nl=no_newlines, num=numeric, meta=no_metacharacters, range=MIN:MAX,
-# rcptrules/rcptbytes=the RECIPIENT_RESTRICTIONS size bounds (see validate.sh)
+# Checks: nl=no_newlines, num=numeric, meta=no_metacharacters, range=MIN:MAX
 validate_declared_fields() {
   _spec_table="
 CONF_DIR:nl,meta
@@ -170,7 +167,7 @@ RELAY_PORT:nl,num,range=1:65535
 RELAY_LOGIN:nl
 RELAY_PASSWORD:nl
 ACCEPTED_NETWORKS:nl
-RECIPIENT_RESTRICTIONS:nl,rcptrules,rcptbytes
+RECIPIENT_RESTRICTIONS:nl
 SMTP_TLS_SECURITY_LEVEL:nl
 SMTP_TLS_FINGERPRINT_CERT_MATCH:nl
 SMTP_TLS_FINGERPRINT_DIGEST:nl
@@ -198,9 +195,6 @@ METRICS_PORT:nl
     eval "_value=\${$_var}"
     _oldIFS=$IFS
     IFS=,
-    # The for-list is split ONCE with IFS=, so restoring IFS inside the body is
-    # load-bearing: rcptrules/rcptbytes re-split their value with `set -- $2` and
-    # need the default IFS, or the 256-rule cap never fires.
     for _chk in $_checks; do
       IFS=$_oldIFS
       validate_field_check "$_var" "$_value" "$_chk" || exit 2
@@ -304,7 +298,7 @@ validate_relay_acceptance() {
       exit 2
       ;;
   esac
-  validate_no_open_relay "$ACCEPTED_NETWORKS" || exit 2
+  validate_accepted_networks "$ACCEPTED_NETWORKS" || exit 2
 
   if sasl_enabled && tls_level_cleartext; then
     printf 'level=error msg="TLS must be encrypt or stronger when SASL credentials are set" tls_level=%s\n' \
@@ -480,11 +474,28 @@ compute_mynetworks() {
   MYNETWORKS_VALUE="127.0.0.0/8 [::1]/128"
   for _net in $ACCEPTED_NETWORKS; do
     case "$_net" in
-      \[*) ;;                                 # already bracketed IPv6 - Postfix format
-      *:*) _net="[${_net%/*}]/${_net##*/}" ;; # bare IPv6: bracket address for mynetworks
+      \[*) ;;                                   # already bracketed IPv6 - Postfix format
+      *:*/*) _net="[${_net%/*}]/${_net##*/}" ;; # bare IPv6: bracket address for mynetworks
+      *:*) _net="[$_net]" ;;
     esac
     MYNETWORKS_VALUE="$MYNETWORKS_VALUE $_net"
   done
+}
+
+# check_accepted_networks -- Postfix reads each network as it will at the first
+# mail. At one it cannot use it refuses mail from every network behind it too, with a
+# temporary error, so the start stops. The first network holds the address asked for.
+check_accepted_networks() {
+  _can_table=''
+  for _net in $MYNETWORKS_VALUE; do
+    _can_table="$_can_table{$_net OK}, "
+  done
+  _can_said=$(timeout -k 5 "$STARTUP_CMD_TIMEOUT" postmap -q 127.0.0.1 "cidr:{${_can_table%, }}" 2>&1) || true
+  [ "$_can_said" != OK ] || return 0
+  _can_said=${_can_said#*, line *: }
+  printf 'level=error msg="Postfix cannot use a network in ACCEPTED_NETWORKS" postfix="%s"\n' \
+    "$(sanitize_token "${_can_said%%: skipping this rule*}")" >&2
+  exit 2
 }
 
 # Single source of truth for "SASL is on", keeping the cleartext-TLS guard and
@@ -1026,6 +1037,8 @@ case "$MODE" in
       printf 'level=warn msg="CONF_DIR overridden in run mode; Postfix reads /etc/postfix and will NOT use the rendered config" conf_dir="%s"\n' \
         "$(sanitize_token "$CONF_DIR")" >&2
     fi
+    check_accepted_networks
+    check_recipient_filter
     write_sasl_secret
     # Credentials are persisted in the 0600 indexed map; drop the env copies so
     # they do not linger in /proc/1/environ. One-way door: under set -u any

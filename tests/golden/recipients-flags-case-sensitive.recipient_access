@@ -1,2 +1,0 @@
-/^alerts@example\.com$/i OK
-/.*/ REJECT
