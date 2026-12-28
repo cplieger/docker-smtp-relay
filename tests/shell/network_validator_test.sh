@@ -40,7 +40,7 @@ net '192.168.0.0/16 0.0.0.0/0' "$wide"
 
 # A prefix of 8 or more can still name strangers, for example a mistyped one.
 public='not inside private address space'
-for entry in 192.168.0.0/8 2000::/16 fc5::/16 ::1/8 8.8.8.8 172.15.0.0/16; do
+for entry in 192.0.0.0/8 2000::/16 fc5::/16 ::1/8 8.8.8.8 172.15.0.0/16; do
   net "$entry" "$public"
 done
 net '192.168.0.0/16 172.16.0.0/12 10.0.0.0/8 fd00::/8 [fd00::]/8 [fd00::5] 192.168.5.5 100.64.0.0/10 ::1/128 127.0.0.1/32' ok

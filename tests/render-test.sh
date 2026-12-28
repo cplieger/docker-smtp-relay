@@ -192,7 +192,7 @@ check_ok recipients \
 # and its line stays, because Postfix names a pattern by its line.
 check_ok recipients-mixed-never-match \
   RELAY_HOST=smtp.example.com \
-  "RECIPIENT_RESTRICTIONS=user@example.com .example.com foo/bar user@.example.com @example.com user@ example.org"
+  "RECIPIENT_RESTRICTIONS=user@example.com .example.com foo/bar user@.example.com @example.com user@ // //!/x/ /x/!// example.org"
 
 check_ok ipv6-relay \
   RELAY_HOST=2001:db8::1
@@ -421,11 +421,11 @@ check_fail networks-empty 2 \
   ACCEPTED_NETWORKS=
 
 # A well-formed entry that clears every fatal arm yet authorizes public hosts to
-# relay (Postfix masks 192.168.0.0/8 to 192.0.0.0/8). Warn-only by design, so the
+# relay. Warn-only by design, so the
 # render must still succeed -- the warn is the operator's only signal.
 check_log networks-public-range 0 'not inside private address space' \
   RELAY_HOST=smtp.example.com \
-  ACCEPTED_NETWORKS=192.168.0.0/8
+  ACCEPTED_NETWORKS=192.0.0.0/8
 
 check_fail sasl-cleartext 2 \
   RELAY_HOST=smtp.example.com \

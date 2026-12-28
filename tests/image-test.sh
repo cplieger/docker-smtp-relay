@@ -96,7 +96,7 @@ expect closed "${LAN6}a" "[${LAN6}1]:$PORT" \
 if grep -qF -- '- "[::]:25:25"' docs/hardening.md; then
   fail 'docs/hardening.md opens the port on every IPv6 address'
 fi
-start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[${LAN6}1]:$PORT:25" -e "ACCEPTED_NETWORKS=${LAN6}a/128"
+start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[${LAN6}1]:$PORT:25" -e "ACCEPTED_NETWORKS=10.0.0.0/8 ${LAN6}a"
 expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
   'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
 expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \
@@ -158,10 +158,10 @@ refused 'bad network value in 192.168.010.0/24' -e ACCEPTED_NETWORKS=192.168.010
 refused 'bad network value in fd00::/8/9' -e ACCEPTED_NETWORKS=fd00::/8/9
 refused 'bad mask length in 10.0.0.0/33' -e ACCEPTED_NETWORKS=10.0.0.0/33
 everybody='probably lets everybody through'
-for pattern in '/.*/' '/@/' '//' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/'; do
+for pattern in '/.*/' '/@/' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/' '/.*/!/\.invalid$/'; do
   refused "$everybody" -e "RECIPIENT_RESTRICTIONS=ops@example.com $pattern"
 done
-refused 'no entry of RECIPIENT_RESTRICTIONS can be used' -e 'RECIPIENT_RESTRICTIONS=/[/ /a/z /open'
+refused 'no entry of RECIPIENT_RESTRICTIONS can be used' -e 'RECIPIENT_RESTRICTIONS=/[/ /a/z /open // /x/!//'
 
 # A list with good entries starts on those. Single addresses need no prefix.
 start_relay "$ID-v4" -e 'ACCEPTED_NETWORKS=10.0.0.0/8 192.168.5.5 fd00::5 fd00::/64 [fd00:1::]/64' \

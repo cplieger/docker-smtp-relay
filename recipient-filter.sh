@@ -29,6 +29,8 @@ build_recipient_filter() {
     case "$_entry" in
       # Blanks and line feeds were split, so this is a carriage return or the like.
       *[[:space:]]*) _rule='' ;;
+      # An empty pattern takes everything, before the ! and behind it.
+      //* | *!//*) _rule='' ;;
       /*) _rule=$_entry ;;
       @* | *@ | *@.*) _rule='' ;;
       *@*) _rule="/^$(escape_postfix_regex "$_entry")\$/" ;;
@@ -62,14 +64,14 @@ build_recipient_filter() {
 
 # With no rule left Postfix refuses all mail while the healthcheck stays green.
 refuse_empty_recipient_filter() {
-  [ "$RECIPIENT_RULES" -eq 0 ] || return 0
+  [ "$RECIPIENT_RULES" -le 0 ] || return 0
   printf 'level=error msg="no entry of RECIPIENT_RESTRICTIONS can be used, so all mail would be refused; repair it, or leave it empty to send to anyone"\n' >&2
   exit 2
 }
 
 # check_recipient_filter -- Postfix reads the finished table and says what is wrong
 # with a pattern. It leaves that pattern out, which lets less mail through, so it is
-# a warning. A pattern that takes two made-up addresses probably takes every one.
+# a warning. A pattern that takes an address nobody can have probably takes every one.
 check_recipient_filter() {
   [ -n "$RECIPIENT_RESTRICTIONS" ] || return 0
   _crf_status=0
@@ -93,8 +95,8 @@ EOT
     printf 'level=error msg="Postfix could not read the recipient filter"%s\n' "$(timeout_log_fields "$_crf_status")" >&2
     exit 1
   fi
-  if [ "$_crf_taken" -eq 2 ]; then
-    printf 'level=error msg="RECIPIENT_RESTRICTIONS holds a pattern that probably lets everybody through; it takes two made-up addresses, one in .invalid and one in .test. Make it narrower, or leave RECIPIENT_RESTRICTIONS empty to send to anyone"\n' >&2
+  if [ "$_crf_taken" -gt 0 ]; then
+    printf 'level=error msg="RECIPIENT_RESTRICTIONS holds a pattern that probably lets everybody through; it takes a made-up address in .invalid or .test. Make it narrower, or leave RECIPIENT_RESTRICTIONS empty to send to anyone"\n' >&2
     exit 2
   fi
   refuse_empty_recipient_filter

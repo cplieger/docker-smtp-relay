@@ -94,14 +94,11 @@ validate_relay_host_shape() {
   return 1
 }
 
-# warn_public_network NET IP PREFIX — the open-relay guard below rejects any
-# prefix under /8, but a /8 (or /16, /32 in
-# IPv6) can still sit entirely inside PUBLIC address space (192.168.0.0/8
-# masks to 192.0.0.0/8, authorizing ~16M Internet hosts). Postfix accepts
-# both silently, so this warn is the only signal. Warn, not fatal: a
-# deployment relaying for a public subnet it owns is legitimate.
-# Containment is decided from the leading octets plus the prefix, exact for
-# the RFC 1918/6598/3927/4193/4291 blocks.
+# warn_public_network NET IP PREFIX -- a network the guard below lets pass can still
+# hold public addresses, and Postfix takes it without a word: 192.0.0.0/8 lets about
+# 16 million strangers send. A warning, because a relay for a public network of one's
+# own is legitimate. The leading numbers and the prefix decide, exactly for the
+# blocks of RFC 1918, 6598, 3927, 4193 and 4291.
 warn_public_network() {
   _wpn_addr=$(printf '%s' "$2" | LC_ALL=C tr 'ABCDEF' 'abcdef')
   case "$_wpn_addr" in

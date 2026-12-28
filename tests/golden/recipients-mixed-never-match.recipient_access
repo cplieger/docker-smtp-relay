@@ -4,5 +4,8 @@
 # left out
 # left out
 # left out
+# left out
+# left out
+# left out
 /@example\.org$/ OK
 /.*/ REJECT

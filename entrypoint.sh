@@ -490,11 +490,12 @@ check_accepted_networks() {
   for _net in $MYNETWORKS_VALUE; do
     _can_table="$_can_table{$_net OK}, "
   done
-  _can_said=$(timeout -k 5 "$STARTUP_CMD_TIMEOUT" postmap -q 127.0.0.1 "cidr:{${_can_table%, }}" 2>&1) || true
+  _can_status=0
+  _can_said=$(timeout -k 5 "$STARTUP_CMD_TIMEOUT" postmap -q 127.0.0.1 "cidr:{${_can_table%, }}" 2>&1) || _can_status=$?
   [ "$_can_said" != OK ] || return 0
   _can_said=${_can_said#*, line *: }
-  printf 'level=error msg="Postfix cannot use a network in ACCEPTED_NETWORKS" postfix="%s"\n' \
-    "$(sanitize_token "${_can_said%%: skipping this rule*}")" >&2
+  printf 'level=error msg="Postfix cannot use a network in ACCEPTED_NETWORKS" postfix="%s"%s\n' \
+    "$(sanitize_token "${_can_said%%: skipping this rule*}")" "$(timeout_log_fields "$_can_status")" >&2
   exit 2
 }
 
