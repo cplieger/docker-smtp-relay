@@ -48,6 +48,8 @@ one line ending is the file's|wxyz abcd\n|wxyz abcd
 a Windows line ending is the file's|wxyz abcd\r\n|wxyz abcd
 a second line ending is kept, so the check for whitespace at the end sees it|wxyz\n\n|wxyz\n
 a leading space is the password's| wxyz| wxyz
+a percent sign and a backslash are the password's|50%% a\\\\b\n|50% a\\\\b
+a lone carriage return is kept, so the check for whitespace sees it|wxyz\r|wxyz\r
 CASES
 
 printf 'filepass' >"$FILE"
@@ -67,6 +69,10 @@ refused() {
 
 printf ' \n\n' >"$FILE"
 refused 'a blank file stops the start' 'the file RELAY_PASSWORD_FILE names is blank'
+printf 'a\000b\000' >"$FILE"
+refused 'a UTF-16 file stops the start' 'the file RELAY_PASSWORD_FILE names is not plain text'
+head -c 5000 /dev/zero | tr '\000' a >"$FILE"
+refused 'a file far too large stops the start' 'the file RELAY_PASSWORD_FILE names is larger than 4096 bytes'
 rm "$FILE"
 refused 'a missing file stops the start' 'RELAY_PASSWORD_FILE does not name a readable file'
 mkdir "$FILE"

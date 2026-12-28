@@ -76,19 +76,32 @@ load_relay_password() {
     RELAY_PASSWORD=from-file
     return 0
   fi
-  if [ ! -f "$RELAY_PASSWORD_FILE" ] || [ ! -r "$RELAY_PASSWORD_FILE" ]; then
-    printf 'level=error msg="RELAY_PASSWORD_FILE does not name a readable file (is the volume mounted?)"\n' >&2
+  # A shell drops a NUL without a word, and a file saved as UTF-16 is full of them.
+  _bytes=''
+  if [ -f "$RELAY_PASSWORD_FILE" ]; then
+    _bytes=$(wc -c 2>/dev/null <"$RELAY_PASSWORD_FILE") || _bytes=''
+  fi
+  if [ -n "$_bytes" ] && [ "$_bytes" -gt 4096 ]; then
+    printf 'level=error msg="the file RELAY_PASSWORD_FILE names is larger than 4096 bytes, so it is not the password alone"\n' >&2
     exit 2
   fi
   # The x keeps the line endings a command substitution would drop.
-  RELAY_PASSWORD=$(
-    cat -- "$RELAY_PASSWORD_FILE"
-    printf x
-  )
+  if [ -z "$_bytes" ] || ! RELAY_PASSWORD=$(cat -- "$RELAY_PASSWORD_FILE" 2>/dev/null && printf x); then
+    printf 'level=error msg="RELAY_PASSWORD_FILE does not name a readable file (is the volume mounted?)"\n' >&2
+    exit 2
+  fi
+  if [ "$(tr -d '\000' 2>/dev/null <"$RELAY_PASSWORD_FILE" | wc -c)" -ne "$_bytes" ]; then
+    printf 'level=error msg="the file RELAY_PASSWORD_FILE names is not plain text; save it as UTF-8"\n' >&2
+    exit 2
+  fi
   RELAY_PASSWORD=${RELAY_PASSWORD%x}
-  RELAY_PASSWORD=${RELAY_PASSWORD%"
-"}
-  RELAY_PASSWORD=${RELAY_PASSWORD%"$(printf '\r')"}
+  _lf='
+'
+  _crlf="$(printf '\r')$_lf"
+  case "$RELAY_PASSWORD" in
+    *"$_crlf") RELAY_PASSWORD=${RELAY_PASSWORD%"$_crlf"} ;;
+    *"$_lf") RELAY_PASSWORD=${RELAY_PASSWORD%"$_lf"} ;;
+  esac
   case "$RELAY_PASSWORD" in
     *[![:space:]]*) ;;
     *)

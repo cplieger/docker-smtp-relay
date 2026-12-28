@@ -11,9 +11,9 @@ Every setting is an environment variable in the compose file. The container read
 | Variable | Description | Default |
 | --- | --- | --- |
 | `RELAY_HOST` | Your provider's SMTP server, such as `email-smtp.us-east-1.amazonaws.com`, `smtp.gmail.com` or `smtp.mailgun.org` | required |
-| `RELAY_LOGIN` | SMTP username, set together with `RELAY_PASSWORD`. For a server that needs no login, delete both lines from the compose file | _(unset)_ |
+| `RELAY_LOGIN` | SMTP username, set together with `RELAY_PASSWORD`. For a server that needs no login, set neither of the three login settings | _(unset)_ |
 | `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace | _(unset)_ |
-| `RELAY_PASSWORD_FILE` | Path of a file inside the container that holds the password, in place of `RELAY_PASSWORD`, such as [a Docker secret](https://github.com/cplieger/docs/blob/main/docs/hardening.md#secrets-in-files). One line ending at its end is ignored. A file that is missing or blank stops the start | _(unset)_ |
+| `RELAY_PASSWORD_FILE` | Path of a file inside the container that holds the password, in place of `RELAY_PASSWORD`, such as [a Docker secret](https://github.com/cplieger/docs/blob/main/docs/hardening.md#secrets-in-files). Once it is set, `RELAY_PASSWORD` is ignored. One line ending at the end of the file is not part of the password. A file that is missing, unreadable, blank, larger than 4096 bytes or not plain text stops the start | _(unset)_ |
 | `RELAY_PORT` | `587` for STARTTLS, `465` for implicit TLS, which email settings often call SSL. With `465`, the relay refuses the `SMTP_TLS_SECURITY_LEVEL` values `none`, `may` and `dane` | `587` |
 | `SMTP_TLS_SECURITY_LEVEL` | How the relay checks your provider's certificate. `secure` checks the chain and the host name | `secure` |
 | `SMTP_TLS_FINGERPRINT_CERT_MATCH` | Space-separated certificate or public-key digests of your provider's server, as colon-separated hex pairs. Required at level `fingerprint`, refused at any other | _(unset)_ |
@@ -97,7 +97,7 @@ With certbot, mount its whole folder, because the files in `live/` are links int
       - "/etc/letsencrypt:/etc/letsencrypt:ro"
 ```
 
-The relay uses a renewed certificate without a restart. Postfix reads the files each time it starts a new process for port 25, which it does after 100 seconds without a connection, or after 100 connections.
+The relay uses a renewed certificate without a restart. Postfix reads the files in each new process for port 25. A process ends after 100 seconds without a connection or after 100 connections, and the next connection starts a new one.
 
 Both files must exist and be readable, or the start stops. The relay warns when the certificate file holds no PEM certificate, when the key file holds no PEM private key, and when everyone can read the key.
 
