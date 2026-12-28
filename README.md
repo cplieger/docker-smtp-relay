@@ -36,7 +36,7 @@ The image is on GitHub Container Registry and on Docker Hub as `cplieger/docker-
 ```yaml
 services:
   smtp-relay:
-    image: ghcr.io/cplieger/docker-smtp-relay:latest
+    image: ghcr.io/cplieger/docker-smtp-relay:v3
     container_name: smtp-relay
     restart: unless-stopped
 
@@ -86,7 +86,7 @@ Every setting is an environment variable, checked each time the container starts
 | `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace. To read it from a secret file, set `RELAY_PASSWORD_FILE` instead | _(unset)_ |
 | `RELAY_PORT` | `587` for STARTTLS, `465` for implicit TLS, which email settings often call SSL. With `465`, the relay refuses the `SMTP_TLS_SECURITY_LEVEL` values `none`, `may` and `dane` | `587` |
 | `SMTP_TLS_SECURITY_LEVEL` | How the relay checks your provider's certificate. `secure` checks the chain and the host name | `secure` |
-| `ACCEPTED_NETWORKS` | Space-separated IPv4 or IPv6 networks, in CIDR form, allowed to send through the relay. The relay refuses `0.0.0.0/0`, `::/0` and any prefix shorter than /8 | `192.168.0.0/16 172.16.0.0/12 10.0.0.0/8` |
+| `ACCEPTED_NETWORKS` | Space-separated IPv4 or IPv6 networks, in CIDR form, and single addresses allowed to send through the relay. The relay refuses `0.0.0.0/0`, `::/0` and any prefix shorter than /8 | `192.168.0.0/16 172.16.0.0/12 10.0.0.0/8` |
 | `RECIPIENT_RESTRICTIONS` | Space-separated addresses, domains or patterns the relay may send to. Empty sends to anyone | _(unset)_ |
 | `MESSAGE_SIZE_LIMIT` | Largest message accepted, in bytes, from 1 to 104857600 | `10240000` |
 | `SMTP_HOSTNAME` | The name the relay gives when it connects to your provider. Use a full domain name, because some servers refuse a short one | `smtp-relay.local` |

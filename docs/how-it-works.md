@@ -15,10 +15,11 @@ This page describes the design of docker-smtp-relay and what happens each time t
 
 1. The entrypoint fills in defaults and checks every setting. A failed check exits with code 2.
 2. It writes `main.cf`, and the recipient filter when `RECIPIENT_RESTRICTIONS` is set. Each file is written to a temporary name and then moved into place, so Postfix never reads a half-written file.
-3. With a login set, it writes the provider login to Postfix's lookup table and deletes the plaintext copy.
-4. It runs `newaliases`, `postfix check` and `postfix set-permissions`. A failed check or permission fix exits with code 1 and the reason in the log.
-5. With `STARTUP_PROBE` on, it checks that your provider's server answers on its port and logs the result. A failure only logs a warning, and mail queues.
-6. It logs `starting smtp-relay` with the queue depth left from the previous run. With `METRICS_PORT` set, it starts the queue reader. Then it hands over to Postfix.
+3. Postfix's `postmap` reads the networks and the recipient filter. A network it cannot use, or a filter that refuses or accepts everyone, exits with code 2.
+4. With a login set, it writes the provider login to Postfix's lookup table and deletes the plaintext copy.
+5. It runs `newaliases`, `postfix check` and `postfix set-permissions`. A failed check or permission fix exits with code 1 and the reason in the log.
+6. With `STARTUP_PROBE` on, it checks that your provider's server answers on its port and logs the result. A failure only logs a warning, and mail queues.
+7. It logs `starting smtp-relay` with the queue depth left from the previous run. With `METRICS_PORT` set, it starts the queue reader. Then it hands over to Postfix.
 
 Each startup step that calls a Postfix tool has a 30-second limit, and the queue count has 5 seconds. A stuck disk cannot hold the start forever. A step that runs out of time logs `reason=timeout`. A stop request during startup ends the start cleanly within Docker's stop grace period.
 

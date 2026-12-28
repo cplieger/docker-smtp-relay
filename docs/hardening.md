@@ -36,13 +36,13 @@ Keep the `networks` part for as long as the IPv6 line stands under `ports`. With
 
 ## Checks before Postfix starts
 
-The relay checks every setting before it writes the Postfix configuration, and a failed check stops the start with exit code 2:
+The relay checks every setting before Postfix starts, and a failed check stops the start with exit code 2:
 
 - A newline inside a setting is refused. One trailing newline, as an env file or a shell substitution often adds, is ignored by this check.
 - Ports, sizes and timeouts must be whole numbers inside their range, and an over-long number is refused before the range check.
 - Host names, file paths and `CONF_DIR` refuse shell metacharacters.
-- `RELAY_HOST` refuses nested brackets and an opening bracket without a matching close. Any other stray bracket and a `host:port` value draw a warning, because the port belongs in `RELAY_PORT`.
-- `ACCEPTED_NETWORKS` refuses `0.0.0.0/0`, `::/0`, entries without a prefix and prefixes wider than /8, so one mistyped entry cannot name the whole internet. An IPv4 entry with a leading-zero octet and an IPv6 entry with a second `/` are refused, because Postfix would never match them. An entry outside private address space draws a warning, because a mistyped prefix such as `192.168.0.0/8` passes the /8 floor and covers about 16 million public addresses.
+- `RELAY_HOST` refuses brackets that do not fit and a `host:port` value, because the port belongs in `RELAY_PORT`.
+- `ACCEPTED_NETWORKS` takes only addresses and networks, and refuses `0.0.0.0/0`, `::/0` and prefixes wider than /8, so one mistyped entry cannot name the whole internet. Postfix then reads the list, and the start stops with its words when it cannot use an entry, such as `192.168.1.5/24`, which should be `192.168.1.0/24`. An entry outside private address space draws a warning, because a mistyped prefix such as `192.0.0.0/8` passes the /8 floor and covers about 16 million public addresses.
 - `SMTP_TLS_SECURITY_LEVEL` must be one of the listed levels, and the fingerprint, inbound TLS and port 465 settings must fit the level, as [Configuration](configuration.md) describes.
 - `RELAY_LOGIN` and `RELAY_PASSWORD` must be set together or not at all. The login must not contain a colon, start with whitespace or end with a newline, and the password must not end with whitespace. Postfix stores the pair as `<relayhost> <login>:<password>` and trims or splits at those positions, so each of them would send a login that differs from the one you set. Every position the store keeps is accepted, so a Gmail App Password works with its spaces exactly as issued.
 

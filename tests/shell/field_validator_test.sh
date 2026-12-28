@@ -4,8 +4,7 @@
 #
 # WHY THIS IS NOT tests/render-test.sh's ground: render-test drives the whole
 # entrypoint as a process, so every one of these refusals is the same exit 2. Where a
-# function refuses on several arms -- validate_fingerprint_match has four, and the
-# matrix reaches one of them -- the others are invisible at that granularity. Each
+# function refuses on several arms, the others are invisible at that granularity. Each
 # case below asserts the specific message, so removing one guard fails the case that
 # names it rather than being masked by a later arm that happens to refuse the same
 # value.
@@ -247,42 +246,19 @@ accepts "sha512 is accepted"
 run validate_fingerprint_digest sha256
 accepts "sha256 is accepted"
 
-# --- 8. validate_fingerprint_match: four arms, one exit code --------------------
-# The pair count is digest-dependent, and this is the arm the render matrix never
-# reaches: a 32-pair token is correct for sha256 and can never match a sha512 peer,
-# so at level=fingerprint every delivery would defer with maillog-only diagnostics.
+# --- 8. validate_fingerprint_match ----------------------------------------------
+# The number of pairs hangs on the digest, and each group is exactly two digits.
+no_match='holds a fingerprint that is not made of colon-separated hex pairs'
 run validate_fingerprint_match "$(pairs 32)" sha512
-refuses 'want_pairs=64 digest=sha512' \
-  "a 32-pair token is refused at digest=sha512 (the count is digest-dependent)"
-
+refuses 'pairs=64 digest=sha512' "a 32-pair token is refused at digest=sha512"
 run validate_fingerprint_match "$(pairs 32)" sha256
 accepts "the same 32-pair token is accepted at digest=sha256"
 run validate_fingerprint_match "$(pairs 64)" sha512
 accepts "a 64-pair token is accepted at digest=sha512"
-
-# A trailing colon with an OTHERWISE CORRECT pair count is the bait this guard
-# exists for: POSIX field splitting drops the empty trailing field, so the count
-# check downstream would pass it.
-run validate_fingerprint_match "$(pairs 32):" sha256
-refuses 'msg="fingerprint match token is not colon-separated hex pairs' \
-  "a trailing colon is refused before the pair count can be fooled by the dropped empty field"
-
-run validate_fingerprint_match "aa::$(pairs 30)" sha256
-refuses 'msg="fingerprint match token is not colon-separated hex pairs' \
-  "a doubled colon is refused"
-
-run validate_fingerprint_match "zz:$(pairs 31)" sha256
-refuses 'msg="fingerprint match token is not colon-separated hex pairs' \
-  "a non-hex character is refused"
-
-# A single-digit group passes the character and count checks and is caught only by
-# the per-pair width check -- the fourth arm.
-run validate_fingerprint_match "a:$(pairs 31)" sha256
-refuses 'msg="fingerprint match token has a malformed hex pair' \
-  "a one-character hex group is refused by the per-pair width check"
-
-# Multi-token lists are the documented shape (space-separated anchors), so the loop
-# has to accept every valid token rather than only the first.
+for token in "$(pairs 32):" ":$(pairs 32)" "aa::$(pairs 30)" "zz:$(pairs 31)" "a:$(pairs 31)" "$(pairs 33)" "$(pairs 32) aa"; do
+  run validate_fingerprint_match "$token" sha256
+  refuses "$no_match" "a wrong token is refused: ${token:0:6}...${token: -4}"
+done
 run validate_fingerprint_match "$(pairs 32) $(pairs 32)" sha256
 accepts "a space-separated list of valid tokens is accepted"
 
