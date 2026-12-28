@@ -101,8 +101,6 @@ RUN command -v promtool >/dev/null \
     && ids="$(id -u postfix):$(id -g postfix) $(getent group postdrop | cut -d: -f3) $(id -u smtp-metrics)" \
     && { [ "$ids" = '100:101 102 103' ] \
       || { printf 'FAIL: account IDs are %s, want postfix 100:101, postdrop 102, smtp-metrics 103\n' "$ids" >&2; exit 1; }; } \
-    # Turns silent hardening regressions (a toolchain or makedefs change) into
-    # build failures. pax-utils (scanelf) is test-stage-only and never ships. If a
     && env CONF_DIR=/etc/postfix RELAY_HOST=smtp.example.com \
         RECIPIENT_RESTRICTIONS="ops@example.com" \
         sh /usr/local/bin/entrypoint.sh render \
