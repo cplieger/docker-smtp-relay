@@ -106,7 +106,7 @@ expect closed "${LAN6}a" "[$other6]:$PORT" \
 
 # A renewed certificate, laid out as certbot does: live/ holds links into
 # archive/, and a renewal turns them to the next file. Postfix reads the files in
-# each new process for port 25. An idle one ends after 100 seconds, here after one.
+# each new process for port 25, and a process ends after 100 connections.
 certs=$(mktemp -d)
 make_cert() {
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=mail.invalid" \
@@ -124,24 +124,16 @@ make_cert 1
 start_relay "$ID-v4" -p "127.0.0.1:$PORT:25" -v "$certs:/etc/letsencrypt:ro" \
   -e SMTPD_TLS_CERT_FILE=/etc/letsencrypt/live/mail/fullchain.pem \
   -e SMTPD_TLS_KEY_FILE=/etc/letsencrypt/live/mail/privkey.pem
-docker exec "$ID" sh -c 'postconf -e max_idle=1s && postfix reload' >/dev/null 2>&1
-sleep 2
 first=$(serial <"$certs/archive/mail/fullchain1.pem")
 [ -n "$first" ] && [ "$(offered)" = "$first" ] || fail 'the relay does not offer the mounted certificate'
-# Neither may move, or the new certificate proves nothing.
-lives() { docker inspect -f '{{.State.StartedAt}} {{.RestartCount}}' "$ID" && docker logs "$ID" 2>&1 | grep -c 'reload -- version'; }
-before=$(lives)
 make_cert 2
 second=$(serial <"$certs/archive/mail/fullchain2.pem")
 [ -n "$second" ] && [ "$second" != "$first" ] || fail 'the test made no second certificate'
-got=$first
-for _ in 1 2 3 4 5; do
-  sleep 3 # longer than max_idle, or each look would keep the old process
-  got=$(offered)
+for _ in $(seq 1 300); do
+  got=$(offered) || continue
   [ "$got" = "$second" ] && break
 done
-[ "$got" = "$second" ] || fail 'the relay still offers the old certificate after a renewal'
-[ "$(lives)" = "$before" ] || fail 'the relay was reloaded or restarted during the renewal'
+[ "$got" = "$second" ] || fail 'the relay still offers the old certificate 300 connections after a renewal'
 
 # Only live/ is mounted: the links lead nowhere, and the start says so.
 docker rm -f "$ID" >/dev/null

@@ -13,6 +13,7 @@ set -u
 . "$(dirname -- "$0")/lib.sh"
 new_workdir >/dev/null
 
+load_function warn_public_file
 load_function validate_smtpd_tls_files
 sanitize_token() { printf '%s' "$1"; }
 

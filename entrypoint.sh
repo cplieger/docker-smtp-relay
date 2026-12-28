@@ -54,6 +54,23 @@ apply_defaults() {
   : "${METRICS_PORT:=}"
 }
 
+# warn_public_file PATH WHAT -- everyone can read a file that holds a secret. A
+# group is the operator's choice (e.g. a cert-renewal sidecar's group), so it logs
+# nothing.
+warn_public_file() {
+  if ! _file_mode=$(stat -L -c %a -- "$1" 2>/dev/null); then
+    printf 'level=warn msg="could not read the mode of the %s, so nothing tells whether everyone can read it" path="%s"\n' \
+      "$2" "$(sanitize_token "$1")" >&2
+    return 0
+  fi
+  case "$_file_mode" in
+    *[4-7])
+      printf 'level=warn msg="everyone can read the %s" path="%s" mode=%s hint="run chmod o= on it"\n' \
+        "$2" "$(sanitize_token "$1")" "$_file_mode" >&2
+      ;;
+  esac
+}
+
 # load_relay_password -- RELAY_PASSWORD_FILE, once set, decides alone: an empty
 # name, a file that cannot be read and a blank one stop the start, and never fall
 # back to RELAY_PASSWORD. One trailing line ending is the file's, not the
@@ -109,6 +126,13 @@ load_relay_password() {
       exit 2
       ;;
   esac
+  case "$RELAY_PASSWORD" in
+    *"$_lf"* | *[[:space:]])
+      printf 'level=error msg="the file RELAY_PASSWORD_FILE names must hold the password alone, on one line with no space behind it"\n' >&2
+      exit 2
+      ;;
+  esac
+  warn_public_file "$RELAY_PASSWORD_FILE" 'password file'
 }
 
 # Exit-2 precedence is load-bearing across these helpers: the RELAY_HOST
@@ -336,19 +360,7 @@ validate_smtpd_tls_files() {
     printf 'level=warn msg="inbound TLS key file does not contain a PEM PRIVATE KEY block (cert and key swapped, or not PEM?)" path="%s"\n' \
       "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" >&2
   fi
-  # A key everyone can read is a warning. A group is the operator's choice
-  # (e.g. a cert-renewal sidecar's group), so it logs nothing.
-  if ! _key_mode=$(stat -L -c %a -- "$SMTPD_TLS_KEY_FILE" 2>/dev/null); then
-    _key_mode=''
-    printf 'level=warn msg="could not read inbound TLS key file mode; the check for a key everyone can read was skipped" path="%s"\n' \
-      "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" >&2
-  fi
-  case "$_key_mode" in
-    *[4-7])
-      printf 'level=warn msg="everyone can read the inbound TLS key file" path="%s" mode=%s hint="run chmod o= on it"\n' \
-        "$(sanitize_token "$SMTPD_TLS_KEY_FILE")" "$_key_mode" >&2
-      ;;
-  esac
+  warn_public_file "$SMTPD_TLS_KEY_FILE" 'inbound TLS key file'
 }
 
 validate_runtime_config() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # load_relay_password(): RELAY_PASSWORD_FILE decides alone once it is set, the
-# password is what the file holds less one line ending, and no message shows the
+# password is what the file holds less one line ending, and no refusal shows the
 # value or the path, which a mistake can fill with the password.
 
 # Lint:
@@ -13,7 +13,10 @@ set -u
 . "$(dirname -- "$0")/lib.sh"
 new_workdir >/dev/null
 
+load_function warn_public_file
 load_function load_relay_password
+sanitize_token() { printf '%s' "$1"; }
+umask 077
 
 FILE=$WORK/secretpath
 
@@ -46,10 +49,8 @@ done <<'CASES'
 a file without a line ending|wxyz abcd|wxyz abcd
 one line ending is the file's|wxyz abcd\n|wxyz abcd
 a Windows line ending is the file's|wxyz abcd\r\n|wxyz abcd
-a second line ending is kept, so the check for whitespace at the end sees it|wxyz\n\n|wxyz\n
 a leading space is the password's| wxyz| wxyz
 a percent sign and a backslash are the password's|50%% a\\\\b\n|50% a\\\\b
-a lone carriage return is kept, so the check for whitespace sees it|wxyz\r|wxyz\r
 CASES
 
 printf 'filepass' >"$FILE"
@@ -57,6 +58,18 @@ RELAY_PASSWORD=envpass
 load
 [ "$RC$GOT" = '0filepassx' ] && printf '%s' "$LOG" | grep -q 'level=warn msg="RELAY_PASSWORD is ignored' \
   && ok 'the file wins over the variable, with a warning' || no 'the file wins over the variable' "rc=$RC got=$GOT log=$LOG"
+
+RELAY_PASSWORD=''
+for want in '600 0' '640 0' '644 1' '604 1'; do
+  mode=${want% *} want=${want#* }
+  chmod "$mode" "$FILE"
+  load
+  got=$(printf '%s' "$LOG" | grep -c 'level=warn msg="everyone can read the password file".*hint="run chmod o= on it"')
+  [ "$RC$GOT" = '0filepassx' ] && [ "$got" -eq "$want" ] && { [ "$want" -eq 1 ] || [ -z "$LOG" ]; } \
+    && ok "a password file at mode $mode logs $want warnings" || no "a password file at mode $mode logs $want warnings" "rc=$RC got=$GOT log=$LOG"
+done
+chmod 600 "$FILE"
+RELAY_PASSWORD=envpass
 
 # refused NAME WANT -- the start stops with WANT and shows neither path nor value,
 # also when RELAY_PASSWORD would have done.
@@ -67,6 +80,11 @@ refused() {
     && ok "$1" || no "$1" "rc=$RC log=$LOG"
 }
 
+for content in 'wxyz\n\n' 'wxyz\nabcd\n' 'wxyz ' 'wxyz\r'; do
+  # shellcheck disable=SC2059
+  printf "$content" >"$FILE"
+  refused "a file with '$content' stops the start" 'the file RELAY_PASSWORD_FILE names must hold the password alone'
+done
 printf ' \n\n' >"$FILE"
 refused 'a blank file stops the start' 'the file RELAY_PASSWORD_FILE names is blank'
 printf 'a\000b\000' >"$FILE"
