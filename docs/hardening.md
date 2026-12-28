@@ -81,7 +81,7 @@ Live scan results are on the repository's Security tab.
 
 ## What the image contains
 
-The image is built on Alpine Linux, pinned by SHA digest, and takes Postfix, the Cyrus SASL login modules and everything they need from Alpine's packages. They are brought up to date at each build, and the image is built again at least once a week, so a repair of Postfix arrives with one of the next builds. `docker exec smtp-relay postconf mail_version` shows the version.
+The image is built on Alpine Linux, pinned by SHA digest, and takes Postfix, the Cyrus SASL login modules and everything they need from Alpine's packages. They are brought up to date at each build, and the image is built again at least once a week, so a repair of Postfix arrives within about a week after Alpine has published it. `docker exec smtp-relay postconf mail_version` shows the version.
 
 | Component | Source |
 | --- | --- |
