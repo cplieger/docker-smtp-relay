@@ -75,20 +75,18 @@ Each of these is deliberate:
 
 - hadolint `DL3018`, unpinned apk packages. The packages come from the Alpine release of the digest-pinned base, and version pins on top of them break on base image updates.
 - hadolint `DL3002` and Trivy `AVD-DS-0002`, the image runs as root. Root is needed to listen on port 25, as described above, and the Trivy finding is suppressed with its reason in `.trivyignore`.
-- semgrep `ifs-tampering`, 7 findings. They flag a deliberate save-and-restore of `IFS` in the entrypoint.
+- semgrep `ifs-tampering`. The findings flag a deliberate save-and-restore of `IFS` in the entrypoint.
 
 Live scan results are on the repository's Security tab.
 
 ## What the image contains
 
-The image is built on Alpine Linux, pinned by SHA digest. Postfix is built from the upstream release tarball, pinned by version and SHA-256, and the build checks the tarball's release signature with `gpgv` against the Postfix signing key committed in this repository. The build has the same features as Alpine's `postfix` package: TLS, Cyrus SASL client login, PCRE2, LMDB as the default map type and SMTPUTF8. The Cyrus SASL runtime packages and shared libraries are installed unpinned from the base image's Alpine release repository.
-
-The image embeds a CycloneDX component for the source-built Postfix. Release SBOMs carry its name, its version, the mirror URL the build fetches from and the SHA-256 it checks.
+The image is built on Alpine Linux, pinned by SHA digest, and takes Postfix, the Cyrus SASL login modules and everything they need from Alpine's packages. They are brought up to date at each build, and the image is built again at least once a week, so a repair of Postfix arrives with one of the next builds. `docker exec smtp-relay postconf mail_version` shows the version.
 
 | Component | Source |
 | --- | --- |
 | alpine | [Alpine](https://hub.docker.com/_/alpine) |
-| postfix | [GitHub](https://github.com/vdukhovni/postfix) |
+| postfix | [Alpine](https://pkgs.alpinelinux.org/packages?name=postfix), from its [source](https://github.com/vdukhovni/postfix) |
 | cyrus-sasl, cyrus-sasl-login | [Alpine](https://pkgs.alpinelinux.org/packages?name=cyrus-sasl) |
 
-[Renovate](https://github.com/renovatebot/renovate) updates every pinned dependency automatically. Image builds also run `apk upgrade`, so a package fix reaches the next build even before the base image changes.
+[Renovate](https://github.com/renovatebot/renovate) updates the pinned base image.

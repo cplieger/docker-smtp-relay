@@ -59,7 +59,7 @@ load_function write_sasl_secret
 # recreates the map the way postmap does, so the caller's chmod has a target.
 # Two suffixes, deliberately separate: STALE_SUFFIX is the leftover artifact a case
 # plants and the stub reports on, while the stub always CREATES .lmdb, because that
-# is what real postmap writes in this build whatever was there before (-DNO_DB with
+# is what real postmap writes in this build whatever was there before (no Berkeley DB, with
 # DEF_DB_TYPE=lmdb, see compute_sasl_state). Collapsing the two would model a
 # postmap that emits .db, which this image's postmap never does.
 postmap_restricted() {
