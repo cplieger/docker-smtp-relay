@@ -492,11 +492,19 @@ check_accepted_networks() {
   done
   _can_status=0
   _can_said=$(timeout -k 5 "$STARTUP_CMD_TIMEOUT" postmap -q 127.0.0.1 "cidr:{${_can_table%, }}" 2>&1) || _can_status=$?
-  [ "$_can_said" != OK ] || return 0
-  _can_said=${_can_said#*, line *: }
-  printf 'level=error msg="Postfix cannot use a network in ACCEPTED_NETWORKS" postfix="%s"%s\n' \
-    "$(sanitize_token "${_can_said%%: skipping this rule*}")" "$(timeout_log_fields "$_can_status")" >&2
-  exit 2
+  case "$_can_said" in
+    *': skipping this rule'*)
+      _can_said=${_can_said#*, line *: }
+      printf 'level=error msg="Postfix cannot use a network in ACCEPTED_NETWORKS" postfix="%s"\n' \
+        "$(sanitize_token "${_can_said%%: skipping this rule*}")" >&2
+      exit 2
+      ;;
+    # Postfix may warn about the machine before, for example about one without IPv6.
+    *OK) return 0 ;;
+  esac
+  printf 'level=error msg="Postfix cannot work with this configuration" postfix="%s"%s\n' \
+    "$(sanitize_token "$_can_said")" "$(timeout_log_fields "$_can_status")" >&2
+  exit 1
 }
 
 # Single source of truth for "SASL is on", keeping the cleartext-TLS guard and

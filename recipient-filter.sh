@@ -82,11 +82,12 @@ check_recipient_filter() {
     case "$_crf_line" in
       *OK) _crf_taken=$((_crf_taken + 1)) ;;
       *REJECT) ;;
-      *)
+      *'recipient_access, line '*)
         RECIPIENT_RULES=$((RECIPIENT_RULES - 1))
         printf 'level=warn msg="Postfix leaves out a pattern of RECIPIENT_RESTRICTIONS; line N is the entry N" postfix="%s"\n' \
           "$(sanitize_token "${_crf_line#*recipient_access, }")" >&2
         ;;
+      *) printf '%s\n' "$_crf_line" >&2 ;;
     esac
   done <<EOT
 $_crf_said
