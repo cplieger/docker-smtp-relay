@@ -27,7 +27,7 @@ lmdb
 musl
 musl-utils
 ncurses-terminfo-base
-pcre2
+postfix
 readline
 scanelf
 skalibs-libs

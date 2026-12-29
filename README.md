@@ -2,6 +2,8 @@
 
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/docker-smtp-relay/badges/size.json)](https://github.com/cplieger/docker-smtp-relay/pkgs/container/docker-smtp-relay) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/docker-smtp-relay/pkgs/container/docker-smtp-relay) [![base: Alpine](https://img.shields.io/badge/base-Alpine-0D597F?logo=alpinelinux)](https://github.com/cplieger/docker-smtp-relay/blob/main/Dockerfile) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/docker-smtp-relay/releases)
 
+This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/docker-smtp-relay/blob/main/README.md).
+
 <!-- hub-overview BEGIN -->
 docker-smtp-relay gives the apps and devices on your network one place to send email, and forwards it through your provider, such as AWS SES, Gmail or Mailgun. It only sends mail and holds no mailboxes.
 
@@ -156,4 +158,4 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 The image carries the license text of every bundled component under `/usr/share/licenses/`. The build collects the Alpine packages' license texts: each package's license files from its source archives on Alpine's distfiles mirror, plus the SPDX text of each license it declares. [`licenses/APK-MANIFEST`](licenses/APK-MANIFEST) names every Alpine package in the image, and the build fails when a package is installed but not listed, listed but not installed, or has no license text.
 
-It packages Postfix, which you may take under either the Eclipse Public License 2.0 or the IBM Public License 1.0, and Postfix's own `LICENSE` and `TLS_LICENSE` ship under `/usr/share/licenses/postfix/`. The exact version is pinned in the Dockerfile as `POSTFIX_VERSION`, with `POSTFIX_SHA256` pinning the tarball the build fetches from `https://ftp.cs.uu.nl/mirror/postfix/postfix-release/official/postfix-<version>.tar.gz` (the fallback mirror serves the same file under `https://ftp.arnes.si/packages/postfix-release/official/`); the upstream source repository is [vdukhovni/postfix](https://github.com/vdukhovni/postfix). The build applies no patch files, and the only changes it makes to that source are the `sed` commands in the Dockerfile, so this repository at the commit that produced an image plus the pinned tarball are the complete build recipe for it.
+It contains Postfix as Alpine Linux packages it, which you may take under either the Eclipse Public License 2.0 or the IBM Public License 1.0. The license text of every package is in the image under `/usr/share/licenses/`. `APK-MANIFEST` in that folder names, for each package, the exact commit of Alpine's build recipe, and `SOURCE-CODE.txt` says where the source is. The upstream source repository is [vdukhovni/postfix](https://github.com/vdukhovni/postfix).

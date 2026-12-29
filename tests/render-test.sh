@@ -248,7 +248,7 @@ check_ok smtpd-tls-encrypt \
   SMTPD_TLS_SECURITY_LEVEL=encrypt
 
 # The SASL map type is load-bearing, and its golden diff reads as cosmetic:
-# this image builds Postfix with -DNO_DB, so a hash:/btree: prefix opens FATALLY
+# Alpine builds Postfix without Berkeley DB, so a hash:/btree: prefix opens FATALLY
 # at the first lookup and every message defers with dsn=4.3.0 while the TCP-220
 # healthcheck stays green. Assert the rendered prefix directly, so a regression
 # names the cause instead of showing a one-word fixture diff.

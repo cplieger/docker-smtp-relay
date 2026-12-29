@@ -192,7 +192,7 @@ validate_fingerprint_match() {
 # smtp_sasl_passwd_lookup splits that value at the first colon. Only the
 # value's two outer edges are trimmed; everything between — including the
 # login's tail and password's head — is interior and survives verbatim.
-# Measured against the pinned Postfix (postmap + postmap -q) and re-measured
+# Measured against Postfix 3.11 (postmap + postmap -q) and re-measured
 # under BusyBox ash in the shipped image:
 #   MANGLED (fatal): login leading whitespace (trimmed), password trailing
 #     whitespace (trimmed), a colon anywhere in the login (first-colon

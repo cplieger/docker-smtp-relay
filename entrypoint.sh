@@ -539,11 +539,10 @@ compute_sasl_state() {
   # SASL_MAPS_LINE is the whole main.cf line so the disabled case renders
   # `smtp_sasl_password_maps =` with no trailing space (a templated empty var
   # would leave whitespace; Postfix reads an empty value as "no map").
-  # The map type must be lmdb:, not hash:. This image builds Postfix with
-  # -DNO_DB and -DDEF_DB_TYPE="lmdb", so hash: asks for the one backend that is
-  # compiled out. `postconf -m` still LISTS hash, so no compile-time check sees
-  # it, but every lookup is fatal at runtime and every message defers with
-  # dsn=4.3.0 while the TCP-220 healthcheck stays green.
+  # The map type must be lmdb:, not hash:. Alpine builds Postfix without Berkeley
+  # DB. postconf -m still LISTS hash, so nothing at build time sees it, but every
+  # lookup is fatal at runtime and every message defers with dsn=4.3.0 while the
+  # TCP-220 healthcheck stays green.
   if sasl_enabled; then
     RELAY_AUTH_ENABLE="yes"
     SASL_MAPS_LINE="smtp_sasl_password_maps = lmdb:${SASL_PASSWD_FILE}"
@@ -578,7 +577,7 @@ create_rendered_tmp() {
 # pending at a `then` one way before v3.14.0 and the other way after
 # (mvdan/sh#1047), so that construct drifts on a shfmt bump.
 #
-# compatibility_level tracks the pinned Postfix major.minor: a lower level changes
+# compatibility_level is the image's Postfix major.minor: a lower level changes
 # no effective setting here, because this body renders every value the level would
 # otherwise default, but it makes every startup invocation print the
 # backwards-compatibility reminder.

@@ -12,7 +12,7 @@ Every setting is an environment variable in the compose file. The container read
 | --- | --- | --- |
 | `RELAY_HOST` | Your provider's SMTP server, such as `email-smtp.us-east-1.amazonaws.com`, `smtp.gmail.com` or `smtp.mailgun.org` | required |
 | `RELAY_LOGIN` | SMTP username, set together with `RELAY_PASSWORD`. For a server that needs no login, delete both lines from the compose file | _(unset)_ |
-| `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace | _(unset)_ |
+| `RELAY_PASSWORD` | SMTP password. Spaces inside it are kept, so a Gmail App Password works as issued. It must not end with whitespace. To read it from a secret file, set `RELAY_PASSWORD_FILE` instead | _(unset)_ |
 | `RELAY_PASSWORD_FILE` | Path of a file inside the container that holds the password, such as [a Docker secret](https://github.com/cplieger/docs/blob/main/docs/hardening.md#secrets-in-files). Put it in the compose file in place of the `RELAY_PASSWORD` line. Once it is set, `RELAY_PASSWORD` is ignored. The file holds the password alone, on one line. A file that is missing, unreadable, blank, larger than 4096 bytes or not plain text stops the start, and one that everyone can read is a warning | _(unset)_ |
 | `RELAY_PORT` | `587` for STARTTLS, `465` for implicit TLS, which email settings often call SSL. With `465`, the relay refuses the `SMTP_TLS_SECURITY_LEVEL` values `none`, `may` and `dane` | `587` |
 | `SMTP_TLS_SECURITY_LEVEL` | How the relay checks your provider's certificate. `secure` checks the chain and the host name | `secure` |
