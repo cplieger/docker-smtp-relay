@@ -158,19 +158,19 @@ refused 'bad network value in 192.168.010.0/24' -e ACCEPTED_NETWORKS=192.168.010
 refused 'bad network value in fd00::/8/9' -e ACCEPTED_NETWORKS=fd00::/8/9
 refused 'bad mask length in 10.0.0.0/33' -e ACCEPTED_NETWORKS=10.0.0.0/33
 everybody='probably lets everybody through'
-for pattern in '/.*/' '/@/' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/' '/.*/!/\.invalid$/'; do
+for pattern in '/.*/' '/@/' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/' '/.*/!/\.invalid$/' '/\.[a-z]{2,4}$/'; do
   refused "$everybody" -e "RECIPIENT_RESTRICTIONS=ops@example.com $pattern"
 done
 refused 'no entry of RECIPIENT_RESTRICTIONS can be used' -e 'RECIPIENT_RESTRICTIONS=/[/ /a/z /open // /x/!//'
 
 # A list with good entries starts on those. Single addresses need no prefix.
 start_relay "$ID-v4" -e 'ACCEPTED_NETWORKS=10.0.0.0/8 192.168.5.5 fd00::5 fd00::/64 [fd00:1::]/64' \
-  -e 'RECIPIENT_RESTRICTIONS=ops@example.com .example.org /[A-Z]/i /(open/ /.*@example\.net$/!/^noreply@/'
+  -e 'RECIPIENT_RESTRICTIONS=ops@example.com .example.org /[A-Z]/i /(open/ /.*@example\.net$/!/^noreply@/ /\.test$/'
 log=$(docker logs "$ID" 2>&1)
-for want in 'it is left out" entry=".example.org"' 'line 4: Missing' 'recipient filtering configured" rules=3'; do
+for want in 'it is left out" entry=".example.org"' 'line 4: Missing' 'recipient filtering configured" rules=4'; do
   grep -qF -- "$want" <<<"$log" || fail "the start does not log '$want'"
 done
-for address in ops@example.com:OK OPS@EXAMPLE.COM:OK ops@example.org:REJECT Ann@example.org:OK ann@example.net:OK noreply@example.net:REJECT; do
+for address in ops@example.com:OK OPS@EXAMPLE.COM:OK ops@example.org:REJECT Ann@example.org:OK ann@example.net:OK noreply@example.net:REJECT ops@lab.test:OK; do
   [ "$(docker exec "$ID" postmap -q "${address%:*}" regexp:/etc/postfix/recipient_access)" = "${address#*:}" ] \
     || fail "the filter does not answer $address"
 done
