@@ -68,7 +68,9 @@ answer $f 0 "postmap: warning: regexp map /etc/postfix/recipient_access, line 1:
 postmap: warning: regexp map /etc/postfix/recipient_access, line 2: Missing ')'
 $refused" 2 'no entry of RECIPIENT_RESTRICTIONS can be used' 'every pattern left out'
 answer $f 0 "q7probe@nonce-a.invalid${tab}REJECT
-k2xrf@check-b.test${tab}OK" 2 'probably lets everybody through' 'one made-up address passes'
+k2xrf@check-b.test${tab}OK" 0 'configured" rules=2' 'a pattern for every domain below .test'
+answer $f 0 "q7probe@nonce-a.invalid${tab}OK
+k2xrf@check-b.test${tab}OK" 2 'probably lets everybody through' 'both made-up addresses pass'
 answer $f 1 'postmap: fatal: open /etc/postfix/main.cf: Permission denied' 1 'could not read the recipient filter' 'postmap fails'
 
 report
