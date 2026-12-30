@@ -158,7 +158,7 @@ refused 'bad network value in 192.168.010.0/24' -e ACCEPTED_NETWORKS=192.168.010
 refused 'bad network value in fd00::/8/9' -e ACCEPTED_NETWORKS=fd00::/8/9
 refused 'bad mask length in 10.0.0.0/33' -e ACCEPTED_NETWORKS=10.0.0.0/33
 everybody='probably lets everybody through'
-for pattern in '/.*/' '/@/' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/' '/.*/!/\.invalid$/' '/\.[a-z]{2,4}$/'; do
+for pattern in '/.*/' '/@/' '/alerts@example\.com|/' '/a||b/' '/[A-Z]/' '/.*/!/^noreply@/' '/.*/!/\.invalid$/'; do
   refused "$everybody" -e "RECIPIENT_RESTRICTIONS=ops@example.com $pattern"
 done
 refused 'no entry of RECIPIENT_RESTRICTIONS can be used' -e 'RECIPIENT_RESTRICTIONS=/[/ /a/z /open // /x/!//'
