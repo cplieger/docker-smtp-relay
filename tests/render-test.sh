@@ -197,6 +197,10 @@ check_ok recipients-mixed-never-match \
 check_ok ipv6-relay \
   RELAY_HOST=2001:db8::1
 
+# The same address in the brackets Postfix writes it in.
+check_ok ipv6-relay \
+  "RELAY_HOST=[2001:db8::1]"
+
 check_ok ipv6-networks \
   RELAY_HOST=smtp.example.com \
   "ACCEPTED_NETWORKS=192.168.0.0/16 fd00::/8 192.168.5.5 fd12::5 [fd12:1::]/64"
@@ -489,6 +493,12 @@ check_ok recipients-dual-mixed \
 check_ok recipients-address-literal-slash \
   RELAY_HOST=smtp.example.com \
   "RECIPIENT_RESTRICTIONS=john/doe@example.com"
+
+# A .env saved on Windows ends its line in a carriage return, and a filter that
+# took it into the last entry would refuse that recipient without a word.
+check_log recipients-carriage-return 0 'it is left out" entry="ops@example.net' \
+  RELAY_HOST=smtp.example.com \
+  "RECIPIENT_RESTRICTIONS=$(printf 'alerts@example.com ops@example.net\r')"
 
 # With no entry left, all mail would be refused.
 check_log recipients-all-never-match 2 'no entry of RECIPIENT_RESTRICTIONS can be used' \
