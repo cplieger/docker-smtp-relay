@@ -71,12 +71,13 @@ refuse_empty_recipient_filter() {
 
 # check_recipient_filter -- Postfix reads the finished table and says what is wrong
 # with a pattern. It leaves that pattern out, which lets less mail through, so it is
-# a warning. A filter that takes both addresses that nobody can have probably takes every
-# one; a pattern for a domain below .test takes one of them.
+# a warning. A filter that takes two of three addresses that nobody can have probably takes
+# every one; a pattern for the domains below .test takes one, and one that leaves out a
+# single ending still takes two.
 check_recipient_filter() {
   [ -n "$RECIPIENT_RESTRICTIONS" ] || return 0
   _crf_status=0
-  _crf_said=$(printf '%s\n' q7probe@nonce-a.invalid k2xrf@check-b.test \
+  _crf_said=$(printf '%s\n' q7probe@nonce-a.invalid k2xrf@check-b.test v4yqz@trial-c.example \
     | timeout -k 5 "$STARTUP_CMD_TIMEOUT" postmap -q - "regexp:${CONF_DIR}/recipient_access" 2>&1) || _crf_status=$?
   _crf_taken=0
   while IFS= read -r _crf_line; do
@@ -98,7 +99,7 @@ EOT
     exit 1
   fi
   if [ "$_crf_taken" -gt 1 ]; then
-    printf 'level=error msg="RECIPIENT_RESTRICTIONS holds a pattern that probably lets everybody through; it takes made-up addresses in .invalid and in .test. Make it narrower, or leave RECIPIENT_RESTRICTIONS empty to send to anyone"\n' >&2
+    printf 'level=error msg="RECIPIENT_RESTRICTIONS holds a pattern that probably lets everybody through; it takes two of three made-up addresses, in .invalid, .test and .example. Make it narrower, or leave RECIPIENT_RESTRICTIONS empty to send to anyone"\n' >&2
     exit 2
   fi
   refuse_empty_recipient_filter
