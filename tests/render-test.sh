@@ -496,9 +496,13 @@ check_ok recipients-address-literal-slash \
 
 # A .env saved on Windows ends its line in a carriage return, and a filter that
 # took it into the last entry would refuse that recipient without a word.
+windows_line=$(printf 'alerts@example.com ops@example.net\r')
 check_log recipients-carriage-return 0 'it is left out" entry="ops@example.net' \
   RELAY_HOST=smtp.example.com \
-  "RECIPIENT_RESTRICTIONS=$(printf 'alerts@example.com ops@example.net\r')"
+  "RECIPIENT_RESTRICTIONS=$windows_line"
+check_ok recipients-carriage-return \
+  RELAY_HOST=smtp.example.com \
+  "RECIPIENT_RESTRICTIONS=$windows_line"
 
 # With no entry left, all mail would be refused.
 check_log recipients-all-never-match 2 'no entry of RECIPIENT_RESTRICTIONS can be used' \
