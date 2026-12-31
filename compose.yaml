@@ -18,8 +18,8 @@ services:
       - mail  # described at the end of this file
 
     ports:
-      # Needs "enable_ipv6" at the end of this file, and Docker 27 or newer for it. Without it Docker hides who calls
-      # over IPv6, so a stranger could send mail. On an older Docker, remove that line and write "0.0.0.0:25:25".
+      # Needs "enable_ipv6" at the end of this file: without it Docker hides who calls over IPv6, so a stranger could
+      # send mail. With Docker Desktop or a Docker older than 27, remove that line and write "0.0.0.0:25:25".
       - "25:25"
 
     volumes:
