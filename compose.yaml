@@ -10,14 +10,22 @@ services:
       RELAY_LOGIN: "${RELAY_LOGIN:?set RELAY_LOGIN in .env}"  # the SMTP username your provider gives you
       RELAY_PASSWORD: "${RELAY_PASSWORD:?set RELAY_PASSWORD in .env}"  # for Gmail, the App Password with its spaces
       RELAY_PORT: "587"  # 587 = STARTTLS, 465 = implicit TLS
-      # For apps in other containers, add their Docker network range from "docker network inspect".
-      ACCEPTED_NETWORKS: "192.168.0.0/16"  # the networks your apps send mail from
+      # The networks your apps send mail from, over IPv4 and IPv6. For apps in other containers, add their Docker
+      # network's ranges from "docker network inspect".
+      ACCEPTED_NETWORKS: "192.168.0.0/16 fd12:3456:789a::/64"
+
+    networks:
+      - mail  # described at the end of this file
 
     ports:
-      # Keep an IPv4 address in front, "0.0.0.0" or your host's own. Without it, Docker opens the port over IPv6 too
-      # and can hide who calls, so a stranger could send mail. docs/hardening.md covers devices with only IPv6.
-      - "0.0.0.0:25:25"
+      # Needs "enable_ipv6" at the end of this file: without it Docker hides who calls over IPv6, so a stranger could
+      # send mail. With Docker Desktop or a Docker older than 27, remove that line and write "0.0.0.0:25:25".
+      - "25:25"
 
     volumes:
       # Replace /path/to/smtp-relay-spool with a folder on your host before the first start.
       - "/path/to/smtp-relay-spool:/var/spool/postfix"  # keeps queued mail across restarts
+
+networks:
+  mail:
+    enable_ipv6: true  # shows the relay each caller's own IPv6 address

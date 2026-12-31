@@ -2,7 +2,7 @@
 # Who can send mail over IPv6 through a published port, on this machine's Docker,
 # what a renewed certificate does, and what Postfix says about wrong settings.
 # Usage: tests/image-test.sh [IMAGE] (default: docker-smtp-relay:smoke). While it
-# runs, port 18025 is open on every IPv4 address of the machine.
+# runs, port 18025 is open on every address of the machine.
 #
 # A Docker network in routed mode stands in for the LAN, because a container in it
 # calls out from its own address, as a device does. No message leaves the
@@ -21,8 +21,9 @@ cleanup() {
     docker logs "$ID" 2>&1 | tail -40 >&2 || true
   fi
   docker rm -f "$ID" >/dev/null 2>&1 || true
-  docker network rm "$ID-lan" "$ID-v4" "$ID-v6" >/dev/null 2>&1 || true
-  rm -rf "${certs:-}"
+  docker network rm "$ID-lan" "$ID-v4" "${ID}_mail" >/dev/null 2>&1 || true
+  docker volume rm "${ID}_$ID-spool" >/dev/null 2>&1 || true
+  rm -rf "${certs:-}" "${work:-}"
 }
 trap 'exit 143' TERM HUP
 trap cleanup EXIT
@@ -37,6 +38,11 @@ start_relay() {
   docker rm -f "$ID" >/dev/null 2>&1 || true
   docker run -d --name "$ID" --network "$1" -e RELAY_HOST=relay.invalid -e STARTUP_PROBE=false \
     "${@:2}" "$IMAGE" >/dev/null
+  ready
+}
+
+# ready -- waits until the relay takes mail.
+ready() {
   for _ in $(seq 1 30); do
     if grep -q 'daemon started' <<<"$(docker logs "$ID" 2>&1)"; then
       return 0
@@ -74,35 +80,51 @@ docker network create --ipv6 --subnet "$LAN6/64" \
   -o com.docker.network.bridge.gateway_mode_ipv4=routed \
   -o com.docker.network.bridge.gateway_mode_ipv6=routed "$ID-lan" >/dev/null
 docker network create --ipv6=false "$ID-v4" >/dev/null
-docker network create --ipv6 "$ID-v6" >/dev/null
-# A second IPv6 address of this machine, where the port must stay closed.
-other6=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-v6" | grep -F : | cut -d/ -f1) \
-  || fail 'Docker gave the second network no IPv6 gateway, so there is no second address to test'
 lan4=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-lan" | grep -F .)
 
-# The example's port on a network without IPv6, which is Docker's default, and
-# the image's default ACCEPTED_NETWORKS, which holds that network's gateway.
+# The example itself, on another port: Docker passes each caller's own address on,
+# so ACCEPTED_NETWORKS decides, over IPv4 and IPv6.
 port=$(sed -n 's/^      - "\(.*25:25\)"$/\1/p' compose.yaml)
 [ -n "$port" ] || fail 'compose.yaml publishes no port 25'
-grep -qxF "      - \"$port\"" README.md || fail "the README's copy of the example does not publish \"$port\""
-start_relay "$ID-v4" -p "${port/%25:25/$PORT:25}"
-expect accepted "${LAN6}a" "$lan4:$PORT" \
-  'the example takes no mail over IPv4, so its silence over IPv6 proves nothing'
-expect closed "${LAN6}a" "[${LAN6}1]:$PORT" \
-  'the example answers over IPv6, where Docker shows the relay its own gateway instead of the caller'
-
-# The setup in docs/hardening.md for devices with only IPv6: Docker passes each
-# caller's own address on, so ACCEPTED_NETWORKS decides.
-if grep -qF -- '- "[::]:25:25"' docs/hardening.md; then
-  fail 'docs/hardening.md opens the port on every IPv6 address'
-fi
-start_relay "$ID-v6" -p "0.0.0.0:$PORT:25" -p "[${LAN6}1]:$PORT:25" -e "ACCEPTED_NETWORKS=10.0.0.0/8 ${LAN6}a"
+example=$(sed -n '/^services:/,$p' compose.yaml)
+[ "$(sed -n '/^services:/,/^```$/p' README.md | sed '$d')" = "$example" ] || fail "the README's copy of the example differs from compose.yaml"
+lan=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' "$ID-lan" | grep -F .)
+work=$(mktemp -d)
+sed -e "s#^    image: .*#    image: $IMAGE#" -e "s#^    container_name: .*#    container_name: $ID#" \
+  -e "s#^      RELAY_HOST: .*#      RELAY_HOST: relay.invalid#" -e "s#${port}\"\$#${port/%25:25/$PORT:25}\"#" \
+  -e "s#^\(      ACCEPTED_NETWORKS: \".*\)\"\$#\1 $lan ${LAN6}a\"#" -e "s#/path/to/smtp-relay-spool#$ID-spool#" \
+  compose.yaml >"$work/compose.yaml"
+printf 'volumes:\n  %s-spool:\n' "$ID" >>"$work/compose.yaml"
+printf 'RELAY_LOGIN=made-up\nRELAY_PASSWORD=made-up\n' >"$work/.env"
+docker compose -p "$ID" -f "$work/compose.yaml" up -d >/dev/null 2>&1 || fail 'docker compose does not start the example'
+ready
+expect accepted "${LAN6}a" "$lan4:$PORT" 'the example takes no mail over IPv4'
 expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
   'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
 expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \
   'the relay does not refuse a caller whose IPv6 address is not in ACCEPTED_NETWORKS'
-expect closed "${LAN6}a" "[$other6]:$PORT" \
-  'the port is open on an IPv6 address of the machine that nobody published'
+grep -qF "[${LAN6}b]" <<<"$(docker logs "$ID" 2>&1)" || fail "the log does not show the refused caller's own address"
+docker compose -p "$ID" -f "$work/compose.yaml" down -v >/dev/null 2>&1
+
+# Whoever copies the service without its network starts nothing.
+sed -i '/^networks:/,/enable_ipv6/d' "$work/compose.yaml"
+if said=$(docker compose -p "$ID" -f "$work/compose.yaml" config 2>&1); then
+  fail 'docker compose takes the service of the example without its network'
+fi
+grep -qF 'undefined network' <<<"$said" || fail "docker compose refuses the service for another reason: $said"
+
+# Why the network matters: on one without IPv6 a stranger comes from the gateway,
+# which the image's own list holds. If this ever turns, the pages can say less.
+start_relay "$ID-v4" -p "$PORT:25"
+expect accepted "${LAN6}b" "[${LAN6}1]:$PORT" \
+  'Docker no longer hides an IPv6 caller on a network without IPv6: correct docs/hardening.md "IPv6" and the example'
+
+# The form for a Docker older than 27.
+grep -qF -- '"0.0.0.0:25:25"' docs/hardening.md || fail 'docs/hardening.md no longer names the port for IPv4 alone'
+start_relay "$ID-v4" -p "0.0.0.0:$PORT:25"
+expect accepted "${LAN6}a" "$lan4:$PORT" \
+  'the form for IPv4 takes no mail over IPv4, so its silence over IPv6 proves nothing'
+expect closed "${LAN6}a" "[${LAN6}1]:$PORT" 'the form for IPv4 answers over IPv6'
 
 # A renewed certificate, laid out as certbot does: live/ holds links into
 # archive/, and a renewal turns them to the next file. Postfix reads the files in

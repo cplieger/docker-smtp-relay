@@ -47,17 +47,25 @@ services:
       RELAY_LOGIN: "${RELAY_LOGIN:?set RELAY_LOGIN in .env}"  # the SMTP username your provider gives you
       RELAY_PASSWORD: "${RELAY_PASSWORD:?set RELAY_PASSWORD in .env}"  # for Gmail, the App Password with its spaces
       RELAY_PORT: "587"  # 587 = STARTTLS, 465 = implicit TLS
-      # For apps in other containers, add their Docker network range from "docker network inspect".
-      ACCEPTED_NETWORKS: "192.168.0.0/16"  # the networks your apps send mail from
+      # The networks your apps send mail from, over IPv4 and IPv6. For apps in other containers, add their Docker
+      # network's ranges from "docker network inspect".
+      ACCEPTED_NETWORKS: "192.168.0.0/16 fd12:3456:789a::/64"
+
+    networks:
+      - mail  # described at the end of this file
 
     ports:
-      # Keep an IPv4 address in front, "0.0.0.0" or your host's own. Without it, Docker opens the port over IPv6 too
-      # and can hide who calls, so a stranger could send mail. docs/hardening.md covers devices with only IPv6.
-      - "0.0.0.0:25:25"
+      # Needs "enable_ipv6" at the end of this file: without it Docker hides who calls over IPv6, so a stranger could
+      # send mail. With Docker Desktop or a Docker older than 27, remove that line and write "0.0.0.0:25:25".
+      - "25:25"
 
     volumes:
       # Replace /path/to/smtp-relay-spool with a folder on your host before the first start.
       - "/path/to/smtp-relay-spool:/var/spool/postfix"  # keeps queued mail across restarts
+
+networks:
+  mail:
+    enable_ipv6: true  # shows the relay each caller's own IPv6 address
 ```
 
 1. Replace `/path/to/smtp-relay-spool` with a folder on your host, such as `/opt/smtp-relay/spool`.
@@ -70,7 +78,7 @@ services:
    ```
 
    Run `chmod 600 .env` so only you can read it. Compose refuses to start while either value is missing.
-4. Set `ACCEPTED_NETWORKS` to the networks your apps send from. For apps in other containers, add their Docker network's range, which `docker network inspect <network>` shows as `Subnet`.
+4. Set `ACCEPTED_NETWORKS` to the networks your apps send from. Your router shows the IPv4 and the IPv6 range of your home network. Leave the IPv6 range out if you have none. For apps in other containers, add their Docker network's range, which `docker network inspect <network>` shows as `Subnet`.
 5. Run `docker compose up -d`.
 6. In each app's email settings, enter your Docker host's address as the SMTP server, port 25, with no login and no encryption.
 7. In the same settings, set the sender address to one your provider lets your account send from. The relay passes it through unchanged.
@@ -110,9 +118,9 @@ The image logs in UTC, and `TZ` has no effect. [Configuration](docs/configuratio
 
 ## Security
 
-The example publishes port 25 on every IPv4 address of your host. Anyone who reaches the port can connect, but the relay takes mail only from callers whose address it sees inside `ACCEPTED_NETWORKS`, and from programs in its own container.
+The example publishes port 25 on every IPv4 and IPv6 address of your host. Anyone who reaches the port can connect, but the relay takes mail only from callers whose address it sees inside `ACCEPTED_NETWORKS`, and from programs in its own container.
 
-On a host with an internet-facing interface, publish it on a LAN address only, such as `"192.0.2.10:25:25"`, or block port 25 in your router or your provider's firewall. [ufw and firewalld on the host do not stop it](docs/hardening.md#network-exposure). Never leave the address out, because a stranger could then send mail [over IPv6](docs/hardening.md#devices-with-only-ipv6). With rootless Docker or Docker Desktop, this can happen [over IPv4 too](docs/hardening.md#network-exposure). The metrics port has no login, so publish it the same way.
+On a host with an internet-facing interface, publish it on LAN addresses only, such as `"192.0.2.10:25:25"`, or block port 25 in your router or your provider's firewall. Over IPv6 no address translation hides your host, so there only a firewall keeps strangers from connecting. Most home routers have one that is on. [ufw and firewalld on the host do not stop it](docs/hardening.md#network-exposure). Never remove `enable_ipv6` from the example while the port is `"25:25"`, because a stranger could then send mail [over IPv6](docs/hardening.md#ipv6). Rootless Docker and Docker Desktop can hide callers whatever you write, [over IPv4 too](docs/hardening.md#network-exposure), so there write `"0.0.0.0:25:25"` and let only your own devices reach the port. The metrics port has no login, so publish it the same way.
 
 Your apps send to the relay without encryption unless you set `SMTPD_TLS_CERT_FILE` and `SMTPD_TLS_KEY_FILE`. With a login set, the relay refuses the TLS levels `none` and `may` for the connection to your provider.
 
@@ -124,7 +132,7 @@ Every 30 seconds, the healthcheck checks that Postfix answers on port 25 with it
 
 - The container exits at start. The `level=error` line names the setting to fix.
 - The log shows `upstream relay unreachable at startup`. `RELAY_HOST` or `RELAY_PORT` is wrong, or a firewall blocks the connection.
-- An app reports `Access denied` when it sends. Its address is outside `ACCEPTED_NETWORKS`.
+- An app reports `Access denied` when it sends. Its address is outside `ACCEPTED_NETWORKS`. The `NOQUEUE: reject` line in the log shows the address it came from, which can be an IPv6 one. Add it only when it is an address of that device. Any other address belongs to Docker or a router, which hides the device, and [IPv6](docs/hardening.md#ipv6) says what to do then.
 - Delivery lines show `status=deferred`. Your provider could not be reached, or it refused the login or the TLS check. The line carries the reason, and Postfix retries the message for up to 5 days.
 
 ## Monitoring
@@ -134,7 +142,7 @@ docker-smtp-relay can serve Prometheus metrics about its mail queue when `METRIC
 ## Documentation
 
 - [Configuration](docs/configuration.md) lists every setting, with the TLS levels, inbound TLS and recipient filtering.
-- [Security](docs/hardening.md) covers network exposure, devices with only IPv6, the hardened compose settings and what the image contains.
+- [Security](docs/hardening.md) covers network exposure, IPv6, the hardened compose settings and what the image contains.
 - [Monitoring and alerts](docs/monitoring.md) explains the metrics, the log lines, both rule files and who tells you the relay stopped.
 - [How docker-smtp-relay works](docs/how-it-works.md) describes the design and what happens at each start.
 
