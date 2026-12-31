@@ -55,6 +55,12 @@ Mail the relay refuses itself, because the sender is outside `ACCEPTED_NETWORKS`
 
 With `METRICS_PORT` set, a queue reader that cannot read the queue logs `METRICS_PORT queue reader cannot read the queue` once, with a `status=` field. 124 or 137 means `postqueue` did not answer within 10 seconds. It logs `reads the queue again` when it recovers.
 
+### What is written down about people
+
+For each message it takes or refuses, Postfix logs the sender's address, the recipient's address and the network address of the app that sent it. For one it takes, it also logs the message's ID. When a delivery fails, the line carries your provider's answer, which can quote part of the message. Postfix adds neither the subject nor the text. The image writes only to the container log and keeps no log file of its own, so your Docker log settings and your log collector decide how long these lines stay and who can read them.
+
+A message that waits for delivery is on the `/var/spool/postfix` volume as a whole, for up to 5 days. When your provider refuses it or the 5 days are over, Postfix sends a notice back to the sender. The notice has the message in it, or only its header when the message is over 50 KB, and can wait on the volume for up to 5 days too. The metrics page names nobody. To count the queue for it, the relay lists the waiting messages with their addresses in a file inside the container every 15 seconds, and deletes that file at once.
+
 ## Alerting
 
 [`alerts/logql.yaml`](../alerts/logql.yaml) is for Loki's ruler and reads Postfix's own delivery lines. [`alerts/promql.yaml`](../alerts/promql.yaml) is for Prometheus, Mimir or vmalert and reads the metrics page, scraped as job `smtp-relay`. [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) and [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) show how to load each file.
