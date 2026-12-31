@@ -55,6 +55,12 @@ Mail the relay refuses itself, because the sender is outside `ACCEPTED_NETWORKS`
 
 With `METRICS_PORT` set, a queue reader that cannot read the queue logs `METRICS_PORT queue reader cannot read the queue` once, with a `status=` field. 124 or 137 means `postqueue` did not answer within 10 seconds. It logs `reads the queue again` when it recovers.
 
+### What is written down about people
+
+For each message, Postfix logs the sender's address, every recipient's address and the network address of the app that sent it. It logs neither the subject nor the text. The image writes only to the container log and keeps no log file of its own, so your Docker log settings and your log collector decide how long these lines stay and who can read them.
+
+A message that waits for delivery is on the `/var/spool/postfix` volume as a whole, until your provider takes it or Postfix gives it up after 5 days. The metrics page names nobody.
+
 ## Alerting
 
 [`alerts/logql.yaml`](../alerts/logql.yaml) is for Loki's ruler and reads Postfix's own delivery lines. [`alerts/promql.yaml`](../alerts/promql.yaml) is for Prometheus, Mimir or vmalert and reads the metrics page, scraped as job `smtp-relay`. [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) and [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) show how to load each file.
