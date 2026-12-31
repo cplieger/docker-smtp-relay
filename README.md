@@ -132,7 +132,7 @@ Every 30 seconds, the healthcheck checks that Postfix answers on port 25 with it
 
 - The container exits at start. The `level=error` line names the setting to fix.
 - The log shows `upstream relay unreachable at startup`. `RELAY_HOST` or `RELAY_PORT` is wrong, or a firewall blocks the connection.
-- An app reports `Access denied` when it sends. Its address is outside `ACCEPTED_NETWORKS`. The `NOQUEUE: reject` line in the log shows the address it came from, which can be an IPv6 one. Add it only when it is an address of that device. Any other address belongs to Docker, and [IPv6](docs/hardening.md#ipv6) says what to do then.
+- An app reports `Access denied` when it sends. Its address is outside `ACCEPTED_NETWORKS`. The `NOQUEUE: reject` line in the log shows the address it came from, which can be an IPv6 one. Add it only when it is an address of that device. Any other address belongs to Docker or a router, which hides the device, and [IPv6](docs/hardening.md#ipv6) says what to do then.
 - Delivery lines show `status=deferred`. Your provider could not be reached, or it refused the login or the TLS check. The line carries the reason, and Postfix retries the message for up to 5 days.
 
 ## Monitoring
