@@ -16,32 +16,36 @@ Senders never log in to the relay. It accepts mail only by the sender's network 
 
 Your devices can send over IPv4 and over IPv6. The relay decides by the address it sees, so Docker has to show it each caller's own address. For IPv6 it does that only when the relay's Docker network has IPv6, which Docker does not turn on by itself. On a network without it, the relay sees every IPv6 caller under the network's gateway address, such as `172.18.0.1`. The default of `ACCEPTED_NETWORKS` contains that address, and so does every list that names the relay's own Docker network. Anyone who reaches the port over IPv6 could then send mail through your provider account.
 
-So these two parts of the example belong together:
+So the example gives the relay a network of its own that has IPv6, and these parts belong together:
 
 ```yaml
+    networks:
+      - mail
+
     ports:
       - "25:25"
 
 networks:
-  default:
+  mail:
     enable_ipv6: true
 ```
 
-- When you copy the service into another compose file, copy the `networks` part too. If that file has a `networks:` part already, give the network of the relay the line `enable_ipv6: true`.
-- The `networks` part needs Docker Engine 27 or later. An older one refuses to make the network, and the relay does not start. Then remove the part and write the port as `"0.0.0.0:25:25"`, which opens it over IPv4 alone.
+- When you copy the service into another compose file, copy the network too. Without it Docker Compose reports an undefined network and starts nothing.
+- `enable_ipv6` needs Docker Engine 27 or later. An older one refuses to make the network, and the relay does not start. Then remove the line `enable_ipv6: true` and write the port as `"0.0.0.0:25:25"`, which opens it over IPv4 alone.
 - Leave Docker's `ip6tables` setting on, as it is by default. Without it Docker hides the callers again.
 - List the IPv6 range of your own devices in `ACCEPTED_NETWORKS` and nothing wider, such as `fd12:3456:789a::/64`. Do not use `fd00::/8`, because Docker's own networks lie in it. A device can call from a local address, which starts with `fd`, or from a public one, which starts with 2 or 3. Many providers change the public range from time to time, so prefer the local one and let your devices call the host by its local address.
-- A device whose range is missing gets `Access denied`, also when it would have been allowed over IPv4. The `NOQUEUE: reject` line in the log shows the address to add.
+- A device that calls over IPv6 and whose range is missing gets `Access denied`, also when its IPv4 address is in the list. The `NOQUEUE: reject` line in the log shows the address to add.
 - In a network you share with others, list single devices with `/128`, by an address that does not change.
 
 ### Adding IPv6 to a relay you already run
 
-Do these steps in this order, so the port is never open while Docker hides the callers.
+Do these steps in this order, and allow your devices last.
 
-1. Add the `networks` part above to your `compose.yaml` and keep the port as it is, with `0.0.0.0` in front. Run `docker compose down`, then `docker compose up -d`. With `up` alone, an older Compose keeps the old network.
+1. Add the network above to your `compose.yaml` and to the relay's service. Keep the port as it is, with `0.0.0.0` in front. If `ACCEPTED_NETWORKS` already names an IPv6 range, take it out until step 5. Run `docker compose up -d`.
 2. Run `docker exec smtp-relay ip -6 addr show scope global`. It must print a line with `inet6`. If it prints nothing, the network has no IPv6, so stop here.
-3. Change the port to `"25:25"`, add your IPv6 range to `ACCEPTED_NETWORKS`, and run `docker compose up -d`.
-4. Send a message from a device over IPv6, then run `docker logs smtp-relay`. The `connect from` line must show the device's own address, not one that starts with `172.`. Ignore lines with `127.0.0.1`, which are the relay's own health check. If it shows the gateway's address, write `"0.0.0.0:25:25"` again.
+3. Change the port to `"25:25"` and run `docker compose up -d`. To open it on one address of your host only, write that address instead, such as `"[fd12:3456:789a::10]:25:25"`, below the line for IPv4.
+4. Send a message from a device over IPv6, then run `docker logs smtp-relay`. The relay must refuse it with `Access denied`, because the range is not in the list yet, and the `connect from` line must show the device's own address. Ignore lines with `127.0.0.1`, which are the relay's own health check. If the relay takes the message or shows an address that starts with `172.`, write `"0.0.0.0:25:25"` again and run `docker compose up -d`.
+5. Add the range of your devices to `ACCEPTED_NETWORKS`, run `docker compose up -d` and send again. The relay now takes the message.
 
 ## Checks before Postfix starts
 

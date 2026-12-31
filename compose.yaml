@@ -14,9 +14,12 @@ services:
       # network's ranges from "docker network inspect".
       ACCEPTED_NETWORKS: "192.168.0.0/16 fd12:3456:789a::/64"
 
+    networks:
+      - mail  # described at the end of this file
+
     ports:
-      # Keep the "networks" part at the end of this file, which needs Docker 27 or newer. Without it Docker hides who
-      # calls over IPv6, so a stranger could send mail. On an older Docker, write "0.0.0.0:25:25" and remove that part.
+      # Needs "enable_ipv6" at the end of this file, and Docker 27 or newer for it. Without it Docker hides who calls
+      # over IPv6, so a stranger could send mail. On an older Docker, remove that line and write "0.0.0.0:25:25".
       - "25:25"
 
     volumes:
@@ -24,5 +27,5 @@ services:
       - "/path/to/smtp-relay-spool:/var/spool/postfix"  # keeps queued mail across restarts
 
 networks:
-  default:
+  mail:
     enable_ipv6: true  # shows the relay each caller's own IPv6 address

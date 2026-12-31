@@ -21,8 +21,9 @@ cleanup() {
     docker logs "$ID" 2>&1 | tail -40 >&2 || true
   fi
   docker rm -f "$ID" >/dev/null 2>&1 || true
-  docker network rm "$ID-lan" "$ID-v4" "$ID-v6" >/dev/null 2>&1 || true
-  rm -rf "${certs:-}"
+  docker network rm "$ID-lan" "$ID-v4" "${ID}_mail" >/dev/null 2>&1 || true
+  docker volume rm "${ID}_$ID-spool" >/dev/null 2>&1 || true
+  rm -rf "${certs:-}" "${work:-}"
 }
 trap 'exit 143' TERM HUP
 trap cleanup EXIT
@@ -37,6 +38,11 @@ start_relay() {
   docker rm -f "$ID" >/dev/null 2>&1 || true
   docker run -d --name "$ID" --network "$1" -e RELAY_HOST=relay.invalid -e STARTUP_PROBE=false \
     "${@:2}" "$IMAGE" >/dev/null
+  ready
+}
+
+# ready -- waits until the relay takes mail.
+ready() {
   for _ in $(seq 1 30); do
     if grep -q 'daemon started' <<<"$(docker logs "$ID" 2>&1)"; then
       return 0
@@ -74,30 +80,41 @@ docker network create --ipv6 --subnet "$LAN6/64" \
   -o com.docker.network.bridge.gateway_mode_ipv4=routed \
   -o com.docker.network.bridge.gateway_mode_ipv6=routed "$ID-lan" >/dev/null
 docker network create --ipv6=false "$ID-v4" >/dev/null
-docker network create --ipv6 "$ID-v6" >/dev/null
 lan4=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "$ID-lan" | grep -F .)
 
-# The example's port and its network with IPv6: Docker passes each caller's own
-# address on, so ACCEPTED_NETWORKS decides, over IPv4 and IPv6.
+# The example itself, on another port: Docker passes each caller's own address on,
+# so ACCEPTED_NETWORKS decides, over IPv4 and IPv6.
 port=$(sed -n 's/^      - "\(.*25:25\)"$/\1/p' compose.yaml)
 [ -n "$port" ] || fail 'compose.yaml publishes no port 25'
-networks=$(sed -n 's/^      ACCEPTED_NETWORKS: "\(.*\)"$/\1/p' compose.yaml)
-[ -n "$networks" ] || fail 'compose.yaml sets no ACCEPTED_NETWORKS'
 example=$(sed -n '/^services:/,$p' compose.yaml)
-sed -n '/^networks:/,$p' <<<"$example" | grep -E '^    enable_ipv6: true( |$)' >/dev/null \
-  || fail 'compose.yaml gives the network no IPv6, so Docker hides who calls'
 [ "$(sed -n '/^services:/,/^```$/p' README.md | sed '$d')" = "$example" ] || fail "the README's copy of the example differs from compose.yaml"
 lan=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' "$ID-lan" | grep -F .)
-start_relay "$ID-v6" -p "${port/%25:25/$PORT:25}" -e "ACCEPTED_NETWORKS=$networks $lan ${LAN6}a"
+work=$(mktemp -d)
+sed -e "s#^    image: .*#    image: $IMAGE#" -e "s#^    container_name: .*#    container_name: $ID#" \
+  -e "s#^      RELAY_HOST: .*#      RELAY_HOST: relay.invalid#" -e "s#${port}\"\$#${port/%25:25/$PORT:25}\"#" \
+  -e "s#^\(      ACCEPTED_NETWORKS: \".*\)\"\$#\1 $lan ${LAN6}a\"#" -e "s#/path/to/smtp-relay-spool#$ID-spool#" \
+  compose.yaml >"$work/compose.yaml"
+printf 'volumes:\n  %s-spool:\n' "$ID" >>"$work/compose.yaml"
+printf 'RELAY_LOGIN=made-up\nRELAY_PASSWORD=made-up\n' >"$work/.env"
+docker compose -p "$ID" -f "$work/compose.yaml" up -d >/dev/null 2>&1 || fail 'docker compose does not start the example'
+ready
 expect accepted "${LAN6}a" "$lan4:$PORT" 'the example takes no mail over IPv4'
 expect accepted "${LAN6}a" "[${LAN6}1]:$PORT" \
   'a device whose IPv6 address is in ACCEPTED_NETWORKS cannot send'
 expect refused "${LAN6}b" "[${LAN6}1]:$PORT" \
   'the relay does not refuse a caller whose IPv6 address is not in ACCEPTED_NETWORKS'
+grep -qF "[${LAN6}b]" <<<"$(docker logs "$ID" 2>&1)" || fail "the log does not show the refused caller's own address"
+docker compose -p "$ID" -f "$work/compose.yaml" down -v >/dev/null 2>&1
 
-# What docs/hardening.md says of the port without the network: the stranger comes
-# from the gateway, which the default list holds. If this ever turns, the page and
-# the example can say less.
+# Whoever copies the service without its network starts nothing.
+sed -i '/^networks:/,/enable_ipv6/d' "$work/compose.yaml"
+if said=$(docker compose -p "$ID" -f "$work/compose.yaml" config 2>&1); then
+  fail 'docker compose takes the service of the example without its network'
+fi
+grep -qF 'undefined network' <<<"$said" || fail "docker compose refuses the service for another reason: $said"
+
+# Why the network matters: on one without IPv6 a stranger comes from the gateway,
+# which the image's own list holds. If this ever turns, the pages can say less.
 start_relay "$ID-v4" -p "$PORT:25"
 expect accepted "${LAN6}b" "[${LAN6}1]:$PORT" \
   'Docker no longer hides an IPv6 caller on a network without IPv6: correct docs/hardening.md "IPv6" and the example'

@@ -51,9 +51,12 @@ services:
       # network's ranges from "docker network inspect".
       ACCEPTED_NETWORKS: "192.168.0.0/16 fd12:3456:789a::/64"
 
+    networks:
+      - mail  # described at the end of this file
+
     ports:
-      # Keep the "networks" part at the end of this file, which needs Docker 27 or newer. Without it Docker hides who
-      # calls over IPv6, so a stranger could send mail. On an older Docker, write "0.0.0.0:25:25" and remove that part.
+      # Needs "enable_ipv6" at the end of this file, and Docker 27 or newer for it. Without it Docker hides who calls
+      # over IPv6, so a stranger could send mail. On an older Docker, remove that line and write "0.0.0.0:25:25".
       - "25:25"
 
     volumes:
@@ -61,7 +64,7 @@ services:
       - "/path/to/smtp-relay-spool:/var/spool/postfix"  # keeps queued mail across restarts
 
 networks:
-  default:
+  mail:
     enable_ipv6: true  # shows the relay each caller's own IPv6 address
 ```
 
@@ -117,7 +120,7 @@ The image logs in UTC, and `TZ` has no effect. [Configuration](docs/configuratio
 
 The example publishes port 25 on every IPv4 and IPv6 address of your host. Anyone who reaches the port can connect, but the relay takes mail only from callers whose address it sees inside `ACCEPTED_NETWORKS`, and from programs in its own container.
 
-On a host with an internet-facing interface, publish it on LAN addresses only, such as `"192.0.2.10:25:25"`, or block port 25 in your router or your provider's firewall. Over IPv6 no address translation hides your host, so there only a firewall keeps strangers from connecting. Most home routers have one that is on. [ufw and firewalld on the host do not stop it](docs/hardening.md#network-exposure). Never remove the `networks` part of the example while the port is `"25:25"`, because a stranger could then send mail [over IPv6](docs/hardening.md#ipv6). With rootless Docker or Docker Desktop, this can happen [over IPv4 too](docs/hardening.md#network-exposure). The metrics port has no login, so publish it the same way.
+On a host with an internet-facing interface, publish it on LAN addresses only, such as `"192.0.2.10:25:25"`, or block port 25 in your router or your provider's firewall. Over IPv6 no address translation hides your host, so there only a firewall keeps strangers from connecting. Most home routers have one that is on. [ufw and firewalld on the host do not stop it](docs/hardening.md#network-exposure). Never remove `enable_ipv6` from the example while the port is `"25:25"`, because a stranger could then send mail [over IPv6](docs/hardening.md#ipv6). Rootless Docker and Docker Desktop can hide callers whatever you write, [over IPv4 too](docs/hardening.md#network-exposure), so there let only your own devices reach the port. The metrics port has no login, so publish it the same way.
 
 Your apps send to the relay without encryption unless you set `SMTPD_TLS_CERT_FILE` and `SMTPD_TLS_KEY_FILE`. With a login set, the relay refuses the TLS levels `none` and `may` for the connection to your provider.
 
