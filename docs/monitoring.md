@@ -57,9 +57,9 @@ With `METRICS_PORT` set, a queue reader that cannot read the queue logs `METRICS
 
 ### What is written down about people
 
-For each message, Postfix logs the sender's address, every recipient's address and the network address of the app that sent it. It logs neither the subject nor the text. The image writes only to the container log and keeps no log file of its own, so your Docker log settings and your log collector decide how long these lines stay and who can read them.
+For each message it takes or refuses, Postfix logs the sender's address, the recipient's address and the network address of the app that sent it. For one it takes, it also logs the message's ID. When a delivery fails, the line carries your provider's answer, which can quote part of the message. Postfix adds neither the subject nor the text. The image writes only to the container log and keeps no log file of its own, so your Docker log settings and your log collector decide how long these lines stay and who can read them.
 
-A message that waits for delivery is on the `/var/spool/postfix` volume as a whole, until your provider takes it or Postfix gives it up after 5 days. The metrics page names nobody.
+A message that waits for delivery is on the `/var/spool/postfix` volume as a whole, until your provider takes it or refuses it, or Postfix gives up after 5 days. The metrics page names nobody. To count the queue for it, the relay lists the waiting messages with their addresses in a file inside the container every 15 seconds, and deletes that file at once.
 
 ## Alerting
 
