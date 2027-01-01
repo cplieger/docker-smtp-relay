@@ -76,7 +76,7 @@ A message that waits for delivery is on the `/var/spool/postfix` volume as a who
 | --- | --- | --- | --- |
 | `SmtpRelayMailStuck` | the oldest deferred message arrived more than 30 minutes ago | warning | both |
 | `SmtpRelayMailBounced` | your provider refused a message for good in the last 15 minutes | warning | `logql.yaml`, group `smtp-relay-events` |
-| `SmtpRelayQueueFull` | the relay has refused every message for 3 to 5 minutes, because the disk of its queue is full or cannot be written | warning | both |
+| `SmtpRelayQueueFull` | the relay refuses every message, because the disk of its queue is full: for 5 minutes by the metrics, or by three failed healthchecks in 5 minutes in the log, which also see a disk that cannot be written | warning | both |
 | `SmtpRelayDown` | the `smtp-relay` scrape has failed, or the page has not had a fresh queue summary, for 5 minutes | warning | `promql.yaml` |
 
 Send these alerts to a receiver that is not email, such as a chat or push service. An email about a failing relay would travel through the relay that is failing.
@@ -89,7 +89,7 @@ Thresholds and the `severity` labels are starting points. Tune the 30-minute age
 
 `SmtpRelayMailBounced` fires on any `status=bounced` line. A bounced message is not retried, and a sender with no mailbox, such as most apps and devices, never hears about it. The bounced line names the recipient and your provider's reply.
 
-`SmtpRelayQueueFull` means that the disk of `/var/spool/postfix` has less than one and a half times `MESSAGE_SIZE_LIMIT` left. Free space there, and the relay takes mail again by itself. Leave the files of the queue alone: they are mail that still waits. The mail it refused is not among them. Each app got the error and has to send again. In `alerts/promql.yaml` the alert reads `smtp_relay_queue_has_room`. It does not see a disk that turned read-only, which Docker health shows. In `alerts/logql.yaml` it reads the line with `postfix/healthcheck` that the healthcheck of the image writes every 30 seconds while the queue can take nothing, so it needs that healthcheck switched on.
+`SmtpRelayQueueFull` means that the disk of `/var/spool/postfix` has less than one and a half times `MESSAGE_SIZE_LIMIT` left. Free space there, and the relay takes mail again by itself. Leave the files of the queue alone: they are mail that still waits. The mail it refused is not among them. Each app got the error and has to send again. In `alerts/promql.yaml` the alert reads `smtp_relay_queue_has_room`. It does not see a disk that turned read-only, which Docker health shows. In `alerts/logql.yaml` it reads the line with `postfix/healthcheck` that the healthcheck of the image writes every 30 seconds while the queue can take nothing, so without that healthcheck it never fires.
 
 `SmtpRelayDown` fires when the scrape fails, when the target is missing, or when `smtp_relay_queue_scrape_ok` has stayed 0. A failed scrape means the container, Postfix or the network path is down. `smtp_relay_queue_scrape_ok` at 0 means the queue reader stopped or cannot read the queue. The container log then names a read failure, and a stopped reader logs nothing.
 
