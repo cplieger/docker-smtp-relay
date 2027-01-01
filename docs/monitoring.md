@@ -6,8 +6,8 @@ This page covers what docker-smtp-relay reports, how to get alerts from it and w
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager (the monitoring guide's starting stack adds Loki) | `SmtpRelayMailStuck` and `SmtpRelayDown` from the metrics page, a graph of each queue, and `SmtpRelayMailBounced` from Loki | `METRICS_PORT`, a scrape job named `smtp-relay`, `alerts/promql.yaml`, and the `smtp-relay-events` group of `alerts/logql.yaml` in Loki's ruler |
-| Loki and Alertmanager, no metric store | `SmtpRelayMailStuck` and `SmtpRelayMailBounced`. No log rule sees a stopped relay. | All of `alerts/logql.yaml`, and an uptime prober that opens TCP port 25 and expects the `220` greeting |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager (the monitoring guide's starting stack adds Loki) | `SmtpRelayMailStuck` and `SmtpRelayDown` from the metrics page, a graph of each queue, and `SmtpRelayMailBounced` and `SmtpRelayQueueFull` from Loki | `METRICS_PORT`, a scrape job named `smtp-relay`, `alerts/promql.yaml`, and the `smtp-relay-events` group of `alerts/logql.yaml` in Loki's ruler |
+| Loki and Alertmanager, no metric store | `SmtpRelayMailStuck`, `SmtpRelayMailBounced` and `SmtpRelayQueueFull`. No log rule sees a stopped relay. | All of `alerts/logql.yaml`, and an uptime prober that opens TCP port 25 and expects the `220` greeting |
 | Grafana-managed alerting only | The same alerts, as Grafana rules | The rule files imported into Grafana, each with its data source |
 | Docker or Unraid only | The container log and Docker's health status, which notify nobody | An uptime prober that opens TCP port 25 and expects the `220` greeting |
 
@@ -65,7 +65,7 @@ A message that waits for delivery is on the `/var/spool/postfix` volume as a who
 
 [`alerts/logql.yaml`](../alerts/logql.yaml) is for Loki's ruler and reads Postfix's own delivery lines. [`alerts/promql.yaml`](../alerts/promql.yaml) is for Prometheus, Mimir or vmalert and reads the metrics page, scraped as job `smtp-relay`. [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) and [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) show how to load each file.
 
-`alerts/logql.yaml` has two groups. `smtp-relay-state` holds `SmtpRelayMailStuck`, the alternative to `alerts/promql.yaml`. `smtp-relay-events` holds `SmtpRelayMailBounced`, which has no metric form, because Postfix keeps no counters. Load the `smtp-relay-events` group always. Load `smtp-relay-state` only if you do not load `alerts/promql.yaml`, or `SmtpRelayMailStuck` fires twice. With Prometheus, delete the `smtp-relay-state` group from your copy of `alerts/logql.yaml`.
+`alerts/logql.yaml` has two groups. `smtp-relay-state` holds `SmtpRelayMailStuck`, the alternative to `alerts/promql.yaml`. `smtp-relay-events` holds `SmtpRelayMailBounced` and `SmtpRelayQueueFull`, which have no metric form, because Postfix keeps no counters. Load the `smtp-relay-events` group always. Load `smtp-relay-state` only if you do not load `alerts/promql.yaml`, or `SmtpRelayMailStuck` fires twice. With Prometheus, delete the `smtp-relay-state` group from your copy of `alerts/logql.yaml`.
 
 `SmtpRelayDown` exists only in `alerts/promql.yaml`. With logs only, an outside probe of port 25 covers a stopped relay, as [Knowing the app is alive](#knowing-the-app-is-alive) explains.
 
@@ -73,6 +73,7 @@ A message that waits for delivery is on the `/var/spool/postfix` volume as a who
 | --- | --- | --- | --- |
 | `SmtpRelayMailStuck` | the oldest deferred message arrived more than 30 minutes ago | warning | both |
 | `SmtpRelayMailBounced` | your provider refused a message for good in the last 15 minutes | warning | `logql.yaml`, group `smtp-relay-events` |
+| `SmtpRelayQueueFull` | the relay refused a message in the last 15 minutes because the disk of its queue is full | warning | `logql.yaml`, group `smtp-relay-events` |
 | `SmtpRelayDown` | the `smtp-relay` scrape has failed, or the page has not had a fresh queue summary, for 5 minutes | warning | `promql.yaml` |
 
 Send these alerts to a receiver that is not email, such as a chat or push service. An email about a failing relay would travel through the relay that is failing.
@@ -85,6 +86,8 @@ Thresholds and the `severity` labels are starting points. Tune the 30-minute age
 
 `SmtpRelayMailBounced` fires on any `status=bounced` line. A bounced message is not retried, and a sender with no mailbox, such as most apps and devices, never hears about it. The bounced line names the recipient and your provider's reply.
 
+`SmtpRelayQueueFull` reads Postfix's line `not enough free space in mail queue`, which comes with each message it refuses for want of room, so it stays quiet while nobody sends. The container shows unhealthy from the start. Free space on the disk that holds the queue, and the relay takes mail again by itself. The mail it refused is not in the queue: each app got the error and has to send it again.
+
 `SmtpRelayDown` fires when the scrape fails, when the target is missing, or when `smtp_relay_queue_scrape_ok` has stayed 0. A failed scrape means the container, Postfix or the network path is down. `smtp_relay_queue_scrape_ok` at 0 means the queue reader stopped or cannot read the queue. The container log then names a read failure, and a stopped reader logs nothing.
 
 No rule reads `NOQUEUE: reject` lines. The relay refuses that mail while the sending app is still connected, so the app gets the error itself. Keep such a rule out of your defaults too, because `RECIPIENT_RESTRICTIONS` refuses mail on purpose.
@@ -93,9 +96,9 @@ No rule reads `NOQUEUE: reject` lines. The relay refuses that mail while the sen
 
 The relay serves no HTTP health page. The page on `METRICS_PORT` serves `/metrics` only and has no `/healthz`, because the program behind it cannot see whether Postfix answers mail on port 25. Port 25 itself is the health signal: Postfix greets each new connection with a line that starts with `220`.
 
-**What healthy means.** Postfix accepts connections on port 25 and sends its `220` greeting. Your provider being unreachable never makes the relay unhealthy. It shows as `status=deferred` lines in the log and as a rising `smtp_relay_queue_oldest_message_age_seconds`, which `SmtpRelayMailStuck` reads.
+**What healthy means.** Postfix accepts connections on port 25 and sends its `220` greeting, and its queue in `/var/spool/postfix` can be written and has room. Postfix takes no message when the disk of the queue has less than one and a half times `MESSAGE_SIZE_LIMIT` left, 15 MB by default. It still greets then, and answers each sender with `452 4.3.1 Insufficient system storage`. Your provider being unreachable never makes the relay unhealthy. It shows as `status=deferred` lines in the log and as a rising `smtp_relay_queue_oldest_message_age_seconds`, which `SmtpRelayMailStuck` reads.
 
-**Docker health.** The image checks itself every 30 seconds by opening port 25 inside the container and reading the greeting. Docker marks the container unhealthy after 3 failures, and allows 15 seconds after a start. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container. If Postfix stops, the container exits and your restart policy starts it again.
+**Docker health.** The image checks itself every 30 seconds by opening port 25 inside the container, reading the greeting and looking at the queue. `docker inspect smtp-relay` shows the reason of a failure under `Health`. Docker marks the container unhealthy after 3 failures, and allows 15 seconds after a start. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container. If Postfix stops, the container exits and your restart policy starts it again.
 
 **Who is told.**
 

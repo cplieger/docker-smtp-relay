@@ -128,7 +128,7 @@ The relay copies the provider login into a file only root can read. `docker insp
 
 ## Troubleshooting
 
-Every 30 seconds, the healthcheck checks that Postfix answers on port 25 with its `220` greeting. Unhealthy means Postfix is not answering. The check never contacts your provider, so a healthy relay can still fail to deliver mail. If Postfix stops, the container exits and Docker's restart policy starts it again. Queued mail stays on the spool volume and is retried. When the container turns unhealthy, Docker alerts no one. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) lists what can alert you.
+Every 30 seconds, the healthcheck checks that Postfix answers on port 25 with its `220` greeting and that its queue has room for a message. Unhealthy means that Postfix is not answering, or that it refuses every message because the disk of the queue is full or cannot be written. `docker inspect smtp-relay` shows which. The check never contacts your provider, so a healthy relay can still fail to deliver mail. If Postfix stops, the container exits and Docker's restart policy starts it again. Queued mail stays on the spool volume and is retried. When the container turns unhealthy, Docker alerts no one. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) lists what can alert you.
 
 - The container exits at start. The `level=error` line names the setting to fix.
 - The log shows `upstream relay unreachable at startup`. `RELAY_HOST` or `RELAY_PORT` is wrong, or a firewall blocks the connection.

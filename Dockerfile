@@ -168,7 +168,7 @@ RUN command -v promtool >/dev/null \
 # would ship with no license text.
 FROM base AS final
 
-COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh /usr/local/bin/
+COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh healthcheck.sh /usr/local/bin/
 
 # The METRICS_PORT responder reads this for smtp_relay_build_info. The release
 # workflow passes the image tag as BUILD_VERSION.
@@ -190,11 +190,6 @@ EXPOSE 25
 # hadolint ignore=DL3002
 USER 0:0
 
-# DL3025 wants JSON notation, which cannot run this: the probe pipes nc's banner
-# into grep and redirects stdin from /dev/null, and exec form supports neither.
-# This image runs Postfix behind a shell entrypoint, so it will never be
-# shell-less — the distroless case the rule guards does not arise here.
-# hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
-    CMD nc -w 3 127.0.0.1 25 < /dev/null | grep -q '^220 ' || exit 1
+    CMD ["/usr/local/bin/healthcheck.sh"]
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

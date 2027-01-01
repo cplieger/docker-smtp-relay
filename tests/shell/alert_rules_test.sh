@@ -31,6 +31,7 @@ done
 # Alert name -> the file that holds it now, or `removed: <successor>`.
 KNOWN='SmtpRelayMailStuck promql.yaml logql.yaml
 SmtpRelayMailBounced logql.yaml
+SmtpRelayQueueFull logql.yaml
 SmtpRelayDown promql.yaml
 SmtpRelayDeliveryFailing removed: SmtpRelayMailStuck and SmtpRelayMailBounced'
 

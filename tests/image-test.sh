@@ -198,4 +198,22 @@ for address in ops@example.com:OK OPS@EXAMPLE.COM:OK ops@example.org:REJECT Ann@
 done
 printf 'the recipient filter lets the listed recipients through\n'
 
+# A disk that is nearly full: Postfix greets and refuses every message, the
+# container shows unhealthy, and the log has the line SmtpRelayQueueFull reads.
+start_relay "$ID-v4"
+docker exec "$ID" healthcheck.sh || fail 'the healthcheck fails beside a relay with room'
+start_relay "$ID-v4" --tmpfs /var/spool/postfix:size=12m
+said=$(docker exec "$ID" sh -c 'printf "Subject: x\r\n\r\nx\r\n" | timeout 20 busybox sendmail -v -f a@b.invalid -S 127.0.0.1 c@d.invalid' 2>&1) || true
+grep -qF '452 4.3.1 Insufficient system storage' <<<"$said" || fail "a relay with 12 MB of room does not refuse a message: $said"
+if said=$(docker exec "$ID" healthcheck.sh); then
+  fail 'the healthcheck passes while every message is refused'
+fi
+[ "$said" = 'the mail queue in /var/spool/postfix has too little space, so every message is refused' ] \
+  || fail "the healthcheck gives another reason: $said"
+filter=$(sed -n '/alert: SmtpRelayQueueFull/,/for:/s/.*|= "\([^"]*\)".*/\1/p' alerts/logql.yaml)
+if [ -z "$filter" ] || ! grep -qF -- "$filter" <<<"$(docker logs "$ID" 2>&1)"; then
+  fail "the log has no line with SmtpRelayQueueFull's text '$filter'"
+fi
+printf 'a full queue: refused, unhealthy, and in the log\n'
+
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"

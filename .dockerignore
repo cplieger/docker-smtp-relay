@@ -5,6 +5,7 @@
 !recipient-filter.sh
 !metrics-reader.sh
 !metrics-responder.sh
+!healthcheck.sh
 !LICENSE
 !NOTICE
 !scripts/collect-licenses.sh
