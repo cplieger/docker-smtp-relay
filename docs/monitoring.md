@@ -76,7 +76,7 @@ A message that waits for delivery is on the `/var/spool/postfix` volume as a who
 | --- | --- | --- | --- |
 | `SmtpRelayMailStuck` | the oldest deferred message arrived more than 30 minutes ago | warning | both |
 | `SmtpRelayMailBounced` | your provider refused a message for good in the last 15 minutes | warning | `logql.yaml`, group `smtp-relay-events` |
-| `SmtpRelayQueueFull` | the relay refuses every message, because the disk of its queue is full or read-only: for 5 minutes by the metrics, or by three failed healthchecks in 5 minutes in the log | warning | both |
+| `SmtpRelayQueueFull` | the relay refuses every message, because the disk of its queue is full, read-only or unreadable: for 5 minutes by the metrics, or by three failed healthchecks in 5 minutes in the log | warning | both |
 | `SmtpRelayDown` | the `smtp-relay` scrape has failed, or the page has not had a fresh queue summary, for 5 minutes | warning | `promql.yaml` |
 
 Send these alerts to a receiver that is not email, such as a chat or push service. An email about a failing relay would travel through the relay that is failing.
