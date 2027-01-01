@@ -88,6 +88,17 @@ free=99999999999
 limit=104857600
 probe 0 '' 'a disk of 100 TB does not overflow the sum'
 
+# The mount that counts is the longest on the path of the queue, not one beside it.
+good
+export MOUNTS="$WORK/mounts"
+printf 'x / overlay rw 0 0\nx %s ext4 ro,relatime 0 0\n' "$WORK/queue" >"$MOUNTS"
+probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" 'a disk that turned read-only is unhealthy'
+printf 'x / overlay ro 0 0\nx %s ext4 rw,errors=remount-ro 0 0\nx %s ext4 ro 0 0\nx %s ext4 ro 0 0\n' "$WORK/queue" "$WORK/queue2" "$WORK/queue/x" >"$MOUNTS"
+probe 0 '' 'read-only mounts above, beside and below the queue change nothing'
+printf 'x / overlay ro 0 0\n' >"$MOUNTS"
+probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" 'a queue without a mount of its own counts by the one it lies on'
+unset MOUNTS
+
 good
 free=0
 queue="$WORK/gone"

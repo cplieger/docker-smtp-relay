@@ -161,6 +161,10 @@ scrape
 [ "$(value smtp_relay_queue_has_room)" = 0 ] && ok "room that cannot be read reports has_room 0, or the alert would end" \
   || no "has_room unknown" "$(cat "$WORK/body")"
 ROOM=9999999
+printf 'x / ext4 rw 0 0\nx /queue ext4 ro,relatime 0 0\n' >"$WORK/mounts"
+MOUNTS="$WORK/mounts" scrape
+[ "$(value smtp_relay_queue_has_room)" = 0 ] && ok "a disk that turned read-only reports has_room 0" \
+  || no "has_room read-only" "$(cat "$WORK/body")"
 
 # --- 4. the HTTP side -----------------------------------------------------------
 summary 3990

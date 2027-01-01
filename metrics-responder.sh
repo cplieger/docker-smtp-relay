@@ -27,13 +27,15 @@ summary_metrics() {
 }
 
 # queue_room -- read at the scrape, never through the summary: a full disk can keep
-# the reader from writing that. Room that cannot be read is none: Postfix cannot
-# read it either, and a series that is missing would end the alert.
+# the reader from writing that. A disk that is read-only or cannot be read has no
+# room: Postfix takes no message then, and a series that is missing would end the
+# alert.
 queue_room() {
   _room=$(timeout -k 1 4 "${0%/*}/queue-room.sh")
-  printf '# HELP smtp_relay_queue_has_room 1 while the disk of the queue has the room Postfix asks for before it takes a message, 0 while it has less or cannot be read.\n'
+  printf '# HELP smtp_relay_queue_has_room 1 while the disk of the queue has the room Postfix asks for before it takes a message, 0 while it has less, is read-only or cannot be read.\n'
   printf '# TYPE smtp_relay_queue_has_room gauge\n'
-  printf 'smtp_relay_queue_has_room %d\n' "${_room:-0}"
+  [ "$_room" = 1 ] || _room=0
+  printf 'smtp_relay_queue_has_room %d\n' "$_room"
 }
 
 # build_info FILE -- label values keep only version characters, so a stray quote

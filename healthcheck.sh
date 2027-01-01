@@ -24,10 +24,11 @@ queue=$(postconf -h queue_directory) || fail 'the settings of Postfix cannot be 
 case $(queue-room.sh 2>/dev/null) in
   1) ;;
   0) queue_fail "the disk of the mail queue in $queue has too little room, so Postfix refuses every message" ;;
+  read-only) queue_fail "the disk of the mail queue in $queue is read-only, so Postfix takes no message" ;;
   *) queue_fail "the room on the disk of the mail queue in $queue cannot be read" ;;
 esac
 
-# A disk that turned read-only.
+# What no number tells, such as a right that is missing.
 if ! { printf '%s' x >"$queue/.healthcheck"; } 2>/dev/null; then
   queue_fail "the mail queue in $queue cannot be written"
 fi
