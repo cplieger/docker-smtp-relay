@@ -47,7 +47,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "docker-smtp-relay refuses mail because its disk is full"
+          summary: "docker-smtp-relay refuses mail because it cannot use its queue"
           description: >-
             The disk of the mail queue is nearly full, read-only or unreadable, so
             Postfix refuses every message. Free space on the disk that holds the
