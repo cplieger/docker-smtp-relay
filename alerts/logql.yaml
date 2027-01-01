@@ -40,7 +40,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "smtp-relay refuses mail because it cannot use its queue"
+          summary: "smtp-relay cannot use its mail queue"
           description: >
             The disk of the mail queue is nearly full, read-only or unreadable,
             so Postfix refuses every message. Free space on the disk that holds
