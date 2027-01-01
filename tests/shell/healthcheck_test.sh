@@ -42,6 +42,7 @@ cat >"$STUB/postlog" <<'EOF'
 #!/bin/sh
 [ "$1 $2 $3 $4 $5 $#" = '-i -p error -t postfix/healthcheck 6' ] || exit 64
 echo 'postlog: error: its copy on standard error' >&2
+echo 'its line, when it reaches no Postfix'
 printf '%s\n' "$6" >>"$LOGGED"
 EOF
 chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/postlog" "$STUB/stat"

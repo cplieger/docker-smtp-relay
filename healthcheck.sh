@@ -12,7 +12,7 @@ fail() {
 # reads it: Postfix itself says nothing until somebody sends. Docker lets no exec
 # write to the log, and Postfix's own logger does.
 queue_fail() {
-  postlog -i -p error -t postfix/healthcheck "$1" 2>/dev/null
+  postlog -i -p error -t postfix/healthcheck "$1" >/dev/null 2>&1
   fail "$1"
 }
 
