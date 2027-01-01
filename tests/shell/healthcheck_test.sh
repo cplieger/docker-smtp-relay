@@ -42,6 +42,7 @@ cat >"$STUB/postlog" <<'EOF'
 #!/bin/sh
 [ "$1 $2 $3 $4 $5 $#" = '-i -p error -t postfix/healthcheck 6' ] || exit 64
 echo 'postlog: error: its copy on standard error' >&2
+echo 'its line, when it reaches no Postfix'
 printf '%s\n' "$6" >>"$LOGGED"
 EOF
 chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/postlog" "$STUB/stat"
@@ -87,6 +88,21 @@ good
 free=99999999999
 limit=104857600
 probe 0 '' 'a disk of 100 TB does not overflow the sum'
+
+# The mount that counts is the longest on the path of the queue, not one beside it.
+good
+export MOUNTS="$WORK/mounts"
+printf 'x / overlay rw 0 0\nx %s ext4 ro,relatime 0 0\n' "$WORK/queue" >"$MOUNTS"
+probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" 'a disk that turned read-only is unhealthy'
+for flag in emergency_ro shutdown; do
+  printf 'x %s ext4 rw,relatime,%s 0 0\n' "$WORK/queue" "$flag" >"$MOUNTS"
+  probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" "a disk that newer Linux calls $flag is unhealthy"
+done
+printf 'x / overlay ro 0 0\nx %s ext4 rw,errors=remount-ro 0 0\nx %s ext4 ro 0 0\nx %s ext4 ro 0 0\n' "$WORK/queue" "$WORK/queue2" "$WORK/queue/x" >"$MOUNTS"
+probe 0 '' 'read-only mounts above, beside and below the queue change nothing'
+printf 'x / overlay ro 0 0\n' >"$MOUNTS"
+probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" 'a queue without a mount of its own counts by the one it lies on'
+unset MOUNTS
 
 good
 free=0

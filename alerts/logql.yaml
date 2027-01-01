@@ -42,10 +42,9 @@ groups:
         annotations:
           summary: "smtp-relay refuses mail because its disk is full"
           description: >
-            The disk of the mail queue has less room than one and a half times
-            the largest message, or cannot be written, so Postfix refuses every
-            message. Free space on the disk that holds the queue. The line names
-            the cause.
+            The disk of the mail queue is nearly full, read-only or unreadable,
+            so Postfix refuses every message. Free space on the disk that holds
+            the queue, or repair it. The line names the cause.
   - name: smtp-relay-events
     rules:
       - alert: SmtpRelayMailBounced

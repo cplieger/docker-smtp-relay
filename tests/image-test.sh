@@ -226,4 +226,19 @@ while IFS= read -r filter; do
 done <<<"$filters"
 printf 'a full queue: refused, unhealthy, and in the log\n'
 
+# A disk that turns read-only, as one with faults does. Postfix's open files refuse
+# a remount, so an empty read-only folder over the queue stands in for it. The
+# processes of Postfix that answer are there before it.
+start_relay "$ID-v4" --cap-add SYS_ADMIN --security-opt apparmor=unconfined -e METRICS_PORT=9154
+docker exec "$ID" healthcheck.sh || fail 'the healthcheck fails beside a relay with room'
+grep -qx 'smtp_relay_queue_has_room 1' <<<"$(docker exec "$ID" wget -qO- http://127.0.0.1:9154/metrics)" \
+  || fail 'the metrics page does not say that the queue has room'
+docker exec "$ID" mount -t tmpfs -o ro none /var/spool/postfix || fail 'the test cannot make the queue read-only'
+said=$(docker exec "$ID" healthcheck.sh) && fail 'the healthcheck passes with a queue that is read-only'
+[ "$said" = 'the disk of the mail queue in /var/spool/postfix is read-only, so Postfix takes no message' ] \
+  || fail "the healthcheck says of a queue that is read-only: $said"
+grep -qx 'smtp_relay_queue_has_room 0' <<<"$(docker exec "$ID" wget -qO- http://127.0.0.1:9154/metrics)" \
+  || fail 'the metrics page does not say that the queue is read-only'
+printf 'a queue that is read-only: unhealthy, and on the metrics page\n'
+
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"

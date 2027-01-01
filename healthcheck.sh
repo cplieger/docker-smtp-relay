@@ -12,7 +12,7 @@ fail() {
 # reads it: Postfix itself says nothing until somebody sends. Docker lets no exec
 # write to the log, and Postfix's own logger does.
 queue_fail() {
-  postlog -i -p error -t postfix/healthcheck "$1" 2>/dev/null
+  postlog -i -p error -t postfix/healthcheck "$1" >/dev/null 2>&1
   fail "$1"
 }
 
@@ -24,10 +24,11 @@ queue=$(postconf -h queue_directory) || fail 'the settings of Postfix cannot be 
 case $(queue-room.sh 2>/dev/null) in
   1) ;;
   0) queue_fail "the disk of the mail queue in $queue has too little room, so Postfix refuses every message" ;;
+  read-only) queue_fail "the disk of the mail queue in $queue is read-only, so Postfix takes no message" ;;
   *) queue_fail "the room on the disk of the mail queue in $queue cannot be read" ;;
 esac
 
-# A disk that turned read-only.
+# What the list of mounts does not say, such as a right that is missing.
 if ! { printf '%s' x >"$queue/.healthcheck"; } 2>/dev/null; then
   queue_fail "the mail queue in $queue cannot be written"
 fi
