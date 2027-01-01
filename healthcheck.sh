@@ -12,14 +12,15 @@ fail() {
 nc -w 3 127.0.0.1 25 </dev/null | grep -q '^220 ' || fail 'Postfix does not answer on port 25'
 
 queue=$(postconf -h queue_directory) || fail 'the settings of Postfix cannot be read'
-# A disk that turned read-only, or a folder that is gone.
-if ! { printf '%s' x >"$queue/.healthcheck"; } 2>/dev/null; then
-  fail "the mail queue in $queue cannot be written"
-fi
-rm -f "$queue/.healthcheck"
-
+# The room first: on a full disk the write below can fail too.
 case $(queue-room.sh 2>/dev/null) in
   1) ;;
   0) fail "the disk of the mail queue in $queue has too little room, so Postfix refuses every message" ;;
   *) fail "the room on the disk of the mail queue in $queue cannot be read" ;;
 esac
+
+# A disk that turned read-only, or a folder that is gone.
+if ! { printf '%s' x >"$queue/.healthcheck"; } 2>/dev/null; then
+  fail "the mail queue in $queue cannot be written"
+fi
+rm -f "$queue/.healthcheck"

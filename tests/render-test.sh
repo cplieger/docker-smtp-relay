@@ -344,8 +344,7 @@ check_responder_exposition() {
 [ -e "$SLEPT" ] && kill -15 "$PPID"
 : >"$SLEPT"
 EOF
-  printf '#!/bin/sh\necho 1\n' >"$_tmp/bin/queue-room.sh"
-  chmod 755 "$_tmp/bin/postqueue" "$_tmp/bin/sleep" "$_tmp/bin/queue-room.sh"
+  chmod 755 "$_tmp/bin/postqueue" "$_tmp/bin/sleep"
   printf 'version=v0.0.0\npostfix_version=3.11.7\n' >"$_tmp/build-info"
   # The outer stderr only carries the shell's own "Terminated" notice.
   (env -i PATH="$_tmp/bin:$PATH" SLEPT="$_tmp/slept" timeout -k 2 20 sh "$ENTRYPOINT_DIR/metrics-reader.sh" "$_tmp/run/queue-summary" 15 \

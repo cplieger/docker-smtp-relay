@@ -26,6 +26,16 @@ summary_metrics() {
     }'
 }
 
+# queue_room -- read at the scrape, never through the summary: a full disk can keep
+# the reader from writing that. Left out when it cannot be told.
+queue_room() {
+  _room=$(timeout -k 1 4 "${0%/*}/queue-room.sh") || return 0
+  [ -n "$_room" ] || return 0
+  printf '# HELP smtp_relay_queue_has_room 1 while the disk of the queue has the room Postfix asks for before it takes a message, 0 while it refuses every message.\n'
+  printf '# TYPE smtp_relay_queue_has_room gauge\n'
+  printf 'smtp_relay_queue_has_room %d\n' "$_room"
+}
+
 # build_info FILE -- label values keep only version characters, so a stray quote
 # or backslash cannot break the exposition.
 build_info() {
@@ -69,9 +79,11 @@ main() {
   # summary. A missing one reads as stale.
   _summary=/dev/null
   [ ! -r "$2" ] || _summary=$2
+  _room_series=$(queue_room)
   _body="$(summary_metrics "$(date +%s)" "$3" <"$_summary")
 $(build_info "$1")
-"
+${_room_series:+$_room_series
+}"
   respond '200 OK' 'text/plain; version=0.0.4; charset=utf-8' "$_body"
 }
 

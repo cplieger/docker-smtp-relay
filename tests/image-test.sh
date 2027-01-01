@@ -202,7 +202,8 @@ printf 'the recipient filter lets the listed recipients through\n'
 # container shows unhealthy, and the log has the line SmtpRelayQueueFull reads.
 start_relay "$ID-v4"
 docker exec "$ID" healthcheck.sh || fail 'the healthcheck fails beside a relay with room'
-start_relay "$ID-v4" --tmpfs /var/spool/postfix:size=12m --health-interval=1s --health-retries=1 --health-start-period=0s
+start_relay "$ID-v4" --tmpfs /var/spool/postfix:size=12m --health-interval=1s --health-retries=1 --health-start-period=0s \
+  -e METRICS_PORT=9154
 said=$(docker exec "$ID" sh -c 'printf "Subject: x\r\n\r\nx\r\n" | timeout 20 busybox sendmail -v -f a@b.invalid -S 127.0.0.1 c@d.invalid' 2>&1) || true
 grep -qF '452 4.3.1 Insufficient system storage' <<<"$said" || fail "a relay with 12 MB of room does not refuse a message: $said"
 for _ in $(seq 1 30); do
@@ -214,6 +215,8 @@ case $health in
   unhealthy*'the disk of the mail queue in /var/spool/postfix has too little room, so Postfix refuses every message'*) ;;
   *) fail "Docker says of a relay that refuses every message: $health" ;;
 esac
+grep -qx 'smtp_relay_queue_has_room 0' <<<"$(docker exec "$ID" wget -qO- http://127.0.0.1:9154/metrics)" \
+  || fail 'the metrics page does not say that the queue is full'
 filter=$(sed -n '/alert: SmtpRelayQueueFull/,/for:/s/.*|= "\([^"]*\)".*/\1/p' alerts/logql.yaml)
 if [ -z "$filter" ] || ! grep -qF -- "$filter" <<<"$(docker logs "$ID" 2>&1)"; then
   fail "the log has no line with SmtpRelayQueueFull's text '$filter'"

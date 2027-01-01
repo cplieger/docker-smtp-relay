@@ -27,7 +27,7 @@ The reader runs as the unprivileged `smtp-metrics` user with the `postdrop` grou
 | `smtp_relay_queue_scrape_ok` | gauge | | 1 while the queue summary is at most 60 seconds old, else 0 |
 | `smtp_relay_build_info` | gauge | `version`, `postfix_version` | Always 1, with labels that name the image version and the Postfix version |
 
-The 60-second bound allows one failed read. Past it, `smtp_relay_queue_scrape_ok` is 0 and the page leaves out the other queue series, so an old count is never reported. Right after a start, `smtp_relay_queue_scrape_ok` is 0 and the queue series are missing until the first read, 15 seconds in. Nothing restarts a reader that stops, and a restart of the container starts a new one.
+The 60-second bound allows one failed read. Past it, `smtp_relay_queue_scrape_ok` is 0 and the page leaves out the messages and their age, so an old count is never reported. The room on the disk is read at each scrape. Right after a start, `smtp_relay_queue_scrape_ok` is 0 and the queue series are missing until the first read, 15 seconds in. Nothing restarts a reader that stops, and a restart of the container starts a new one.
 
 Postfix keeps no delivery counters, so the page reports the queue, not deliveries. If you want delivery counts on a dashboard, add a log-to-metric step in your log collector or a Postfix exporter.
 
@@ -105,9 +105,9 @@ The relay serves no HTTP health page. The page on `METRICS_PORT` serves `/metric
 
 | You run | A dead app | A wedged app |
 | --- | --- | --- |
-| Prometheus with this app's rules | `SmtpRelayDown` | mail that waits: `SmtpRelayMailStuck`. Postfix not answering on port 25: an outside probe of port 25 |
-| Loki only | an outside probe of port 25 | mail that waits: `SmtpRelayMailStuck`. Postfix not answering on port 25: an outside probe of port 25 |
-| Docker or Unraid only | an uptime prober on port 25, or something that watches Docker health | the same |
+| Prometheus with this app's rules | `SmtpRelayDown` | mail that waits: `SmtpRelayMailStuck`. A full queue: `SmtpRelayQueueFull`. Postfix not answering on port 25: an outside probe of port 25 |
+| Loki only | an outside probe of port 25 | mail that waits: `SmtpRelayMailStuck`. A full queue: `SmtpRelayQueueFull`. Postfix not answering on port 25: an outside probe of port 25 |
+| Docker or Unraid only | an uptime prober on port 25, or something that watches Docker health | the same. A full queue: only something that watches Docker health, because port 25 still greets |
 
 `SmtpRelayDown` sees Postfix stop, but not a Postfix that still serves the metrics page while it no longer answers mail on port 25. An outside probe that expects `220` on port 25 sees both. Mail that Postfix accepts and keeps deferring leaves port 25 answering, so only `SmtpRelayMailStuck` sees it.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # healthcheck.sh and queue-room.sh: what turns the container unhealthy, and the
 # reason it prints.
-# nc, postconf and df are stubs, since they leave the shell; the write into the
+# nc, postconf and stat are stubs, since they leave the shell; the write into the
 # queue folder is real. tests/image-test.sh runs the script beside a Postfix that
 # really refuses mail for want of space.
 # shellcheck disable=SC2015
@@ -33,12 +33,12 @@ case $* in
   *) echo "postconf: unexpected $*" >&2 && exit 64 ;;
 esac
 EOF
-cat >"$STUB/df" <<'EOF'
+cat >"$STUB/stat" <<'EOF'
 #!/bin/sh
-[ "$*" = "-P -k $QUEUE" ] || { echo "df: unexpected $*" >&2; exit 64; }
-printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nx 99999999 1 %s 1%% /\n' "$FREE"
+[ "$*" = "-f -c %a %S $QUEUE" ] || { echo "stat: unexpected $*" >&2; exit 64; }
+printf '%s 1024\n' "$FREE"
 EOF
-chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/df"
+chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/stat"
 cp "${QUEUE_ROOM:-$REPO_ROOT/queue-room.sh}" "$STUB/queue-room.sh"
 
 # probe WANT_RC WANT_OUTPUT WHY -- runs the script with the variables of the caller.
@@ -72,12 +72,16 @@ limit=010240000
 probe 1 "the disk of the mail queue in $WORK/queue has too little room, so Postfix refuses every message" 'a limit that begins with 0 is no octal number'
 good
 free=''
-probe 1 "the room on the disk of the mail queue in $WORK/queue cannot be read" 'an answer of df without a number is unhealthy'
+probe 1 "the room on the disk of the mail queue in $WORK/queue cannot be read" 'an answer without a number is unhealthy'
 good
 free=99999999999
 limit=104857600
 probe 0 '' 'a disk of 100 TB does not overflow the sum'
 
+good
+free=0
+queue="$WORK/gone"
+probe 1 "the disk of the mail queue in $WORK/gone has too little room, so Postfix refuses every message" 'a full disk that also refuses the write is called full'
 good
 queue="$WORK/gone"
 probe 1 "the mail queue in $WORK/gone cannot be written" 'a queue folder that is gone is unhealthy'

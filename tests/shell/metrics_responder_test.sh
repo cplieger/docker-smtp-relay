@@ -4,7 +4,8 @@
 # Each case runs the shipped file as a process, as spawn(8) does: the request
 # on stdin, the reply on stdout. date is stubbed on PATH (`+%s`, a fixed clock)
 # and refuses any other argv; a postqueue stub records any call, because the
-# responder must never read the queue itself. The image runs it under BusyBox
+# responder must never read the queue itself. queue-room.sh runs for real beside it,
+# with postconf and stat stubbed: ROOM is how many blocks of 4096 bytes are free. The image runs it under BusyBox
 # ash, and the Dockerfile test stage runs it there again.
 # shellcheck disable=SC2015
 set -u
@@ -32,7 +33,13 @@ cat >"$STUB/date" <<'EOF'
 [ "$*" = "+%s" ] || { printf 'date stub: unexpected argv: %s\n' "$*" >>"$STUB_LOG"; exit 64; }
 printf '4000\n'
 EOF
-chmod +x "$STUB/postqueue" "$STUB/date"
+printf '#!/bin/sh\nprintf "/queue\\n10240000\\n"\n' >"$STUB/postconf"
+cat >"$STUB/stat" <<'EOF'
+#!/bin/sh
+[ -n "$ROOM" ] && printf '%s 4096\n' "$ROOM"
+EOF
+chmod +x "$STUB/postqueue" "$STUB/date" "$STUB/postconf" "$STUB/stat"
+ROOM=9999999
 
 BUILD_INFO="$WORK/build-info"
 printf 'version=v2.6.0\npostfix_version=3.11.7\n' >"$BUILD_INFO"
@@ -59,7 +66,7 @@ summary() {
 scrape() {
   : >"$WORK/stub.log"
   printf '%b' "${1:-GET /metrics HTTP/1.1\r\nHost: relay\r\nAccept: text/plain\r\n\r\n}" \
-    | STUB_LOG="$WORK/stub.log" PATH="$STUB:$PATH" \
+    | STUB_LOG="$WORK/stub.log" ROOM="$ROOM" PATH="$STUB:$PATH" \
       sh "$RESPONDER" "$BUILD_INFO" "$SUMMARY" "$MAX_AGE" >"$WORK/reply"
   sed '1,/^\r$/d' "$WORK/reply" >"$WORK/body"
 }
@@ -140,6 +147,20 @@ scrape
 scrape
 [ "$(value smtp_relay_queue_scrape_ok)" = 0 ] && ok "an empty summary reports scrape_ok 0" \
   || no "empty summary" "$(cat "$WORK/body")"
+
+# --- the room on the disk, which needs no summary ---------------------------------
+[ "$(value smtp_relay_queue_has_room)" = 1 ] && ok "a disk with room reports has_room 1, also without a summary" \
+  || no "has_room with room" "$(cat "$WORK/body")"
+ROOM=100
+scrape
+! grep -qx '' "$WORK/body" && ok "the page has no empty line" || no "empty line" "$(cat "$WORK/body")"
+[ "$(value smtp_relay_queue_has_room)" = 0 ] && ok "a full disk reports has_room 0, also without a summary" \
+  || no "has_room without room" "$(cat "$WORK/body")"
+ROOM=''
+scrape
+! grep -q smtp_relay_queue_has_room "$WORK/body" && [ "$(tail -n 1 "$WORK/body" | cut -d'{' -f1)" = smtp_relay_build_info ] \
+  && ok "room that cannot be told leaves its series out, and the rest stays" || no "has_room unknown" "$(cat "$WORK/body")"
+ROOM=9999999
 
 # --- 4. the HTTP side -----------------------------------------------------------
 summary 3990
