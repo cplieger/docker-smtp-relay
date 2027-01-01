@@ -23,7 +23,7 @@ The reader runs as the unprivileged `smtp-metrics` user with the `postdrop` grou
 | --- | --- | --- | --- |
 | `smtp_relay_queue_messages` | gauge | `queue`: `active`, `deferred`, `hold`, `incoming` or `maildrop` | Messages waiting in each Postfix queue |
 | `smtp_relay_queue_oldest_message_age_seconds` | gauge | `queue`: always `deferred` | Seconds since the oldest deferred message arrived, 0 when none is deferred |
-| `smtp_relay_queue_has_room` | gauge | | 1 while the disk of the queue has the room Postfix asks for before it takes a message, one and a half times `MESSAGE_SIZE_LIMIT`, 0 while it refuses every message |
+| `smtp_relay_queue_has_room` | gauge | | 1 while the disk of the queue has the room Postfix asks for before it takes a message, one and a half times `MESSAGE_SIZE_LIMIT`, 0 while it has less or cannot be read |
 | `smtp_relay_queue_scrape_ok` | gauge | | 1 while the queue summary is at most 60 seconds old, else 0 |
 | `smtp_relay_build_info` | gauge | `version`, `postfix_version` | Always 1, with labels that name the image version and the Postfix version |
 
@@ -54,6 +54,8 @@ These fields are Postfix's own wording. The image's tests send mail through the 
 
 Mail the relay refuses itself, because the sender is outside `ACCEPTED_NETWORKS` or the recipient fails `RECIPIENT_RESTRICTIONS`, logs as `NOQUEUE: reject` with no `status=` field.
 
+While the queue can take no message, the healthcheck writes a line with `postfix/healthcheck` and the reason every 30 seconds.
+
 With `METRICS_PORT` set, a queue reader that cannot read the queue logs `METRICS_PORT queue reader cannot read the queue` once, with a `status=` field. 124 or 137 means `postqueue` did not answer within 10 seconds. It logs `reads the queue again` when it recovers.
 
 ### What is written down about people
@@ -74,7 +76,7 @@ A message that waits for delivery is on the `/var/spool/postfix` volume as a who
 | --- | --- | --- | --- |
 | `SmtpRelayMailStuck` | the oldest deferred message arrived more than 30 minutes ago | warning | both |
 | `SmtpRelayMailBounced` | your provider refused a message for good in the last 15 minutes | warning | `logql.yaml`, group `smtp-relay-events` |
-| `SmtpRelayQueueFull` | the relay refuses every message because the disk of its queue is full: for 5 minutes by the metrics, or a message it refused in the last 15 minutes by the log | warning | both |
+| `SmtpRelayQueueFull` | the relay has refused every message for 3 to 5 minutes, because the disk of its queue is full or cannot be written | warning | both |
 | `SmtpRelayDown` | the `smtp-relay` scrape has failed, or the page has not had a fresh queue summary, for 5 minutes | warning | `promql.yaml` |
 
 Send these alerts to a receiver that is not email, such as a chat or push service. An email about a failing relay would travel through the relay that is failing.
@@ -87,7 +89,7 @@ Thresholds and the `severity` labels are starting points. Tune the 30-minute age
 
 `SmtpRelayMailBounced` fires on any `status=bounced` line. A bounced message is not retried, and a sender with no mailbox, such as most apps and devices, never hears about it. The bounced line names the recipient and your provider's reply.
 
-`SmtpRelayQueueFull` means that the disk of `/var/spool/postfix` has less than one and a half times `MESSAGE_SIZE_LIMIT` left. Free space there, and the relay takes mail again by itself. Leave the files of the queue alone: they are mail that still waits. The mail it refused is not among them. Each app got the error and has to send again. In `alerts/promql.yaml` the alert reads `smtp_relay_queue_has_room`. In `alerts/logql.yaml` it reads the line `not enough free space in mail queue`, which Postfix writes only when somebody sends, so it ends 15 minutes after the last try even when the disk is still full. Neither sees a disk that turned read-only. Docker health does.
+`SmtpRelayQueueFull` means that the disk of `/var/spool/postfix` has less than one and a half times `MESSAGE_SIZE_LIMIT` left. Free space there, and the relay takes mail again by itself. Leave the files of the queue alone: they are mail that still waits. The mail it refused is not among them. Each app got the error and has to send again. In `alerts/promql.yaml` the alert reads `smtp_relay_queue_has_room`. It does not see a disk that turned read-only, which Docker health shows. In `alerts/logql.yaml` it reads the line with `postfix/healthcheck` that the healthcheck of the image writes every 30 seconds while the queue can take nothing, so it needs that healthcheck switched on.
 
 `SmtpRelayDown` fires when the scrape fails, when the target is missing, or when `smtp_relay_queue_scrape_ok` has stayed 0. A failed scrape means the container, Postfix or the network path is down. `smtp_relay_queue_scrape_ok` at 0 means the queue reader stopped or cannot read the queue. The container log then names a read failure, and a stopped reader logs nothing.
 

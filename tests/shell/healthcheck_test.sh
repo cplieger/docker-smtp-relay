@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # healthcheck.sh and queue-room.sh: what turns the container unhealthy, and the
 # reason it prints.
-# nc, postconf and stat are stubs, since they leave the shell; the write into the
+# nc, postconf, postlog and stat are stubs, since they leave the shell; the write into the
 # queue folder is real. tests/image-test.sh runs the script beside a Postfix that
 # really refuses mail for want of space.
 # shellcheck disable=SC2015
@@ -38,14 +38,24 @@ cat >"$STUB/stat" <<'EOF'
 [ "$*" = "-f -c %a %S $QUEUE" ] || { echo "stat: unexpected $*" >&2; exit 64; }
 printf '%s 1024\n' "$FREE"
 EOF
-chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/stat"
+cat >"$STUB/postlog" <<'EOF'
+#!/bin/sh
+[ "$1 $2 $3 $4 $5 $#" = '-i -p error -t postfix/healthcheck 6' ] || exit 64
+echo 'postlog: error: its copy on standard error' >&2
+printf '%s\n' "$6" >>"$LOGGED"
+EOF
+chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/postlog" "$STUB/stat"
 cp "${QUEUE_ROOM:-$REPO_ROOT/queue-room.sh}" "$STUB/queue-room.sh"
 
 # probe WANT_RC WANT_OUTPUT WHY -- runs the script with the variables of the caller.
+# What it says of the queue stands in the log too, and nothing else does.
 probe() {
-  local out rc=0
-  out=$(PATH="$STUB:$PATH" BANNER="$banner" QUEUE="$queue" LIMIT="$limit" FREE="$free" sh "$SCRIPT" 2>&1) || rc=$?
-  [ "$rc" -eq "$1" ] && [ "$out" = "$2" ] && ok "$3" || no "$3" "exit $rc, said: $out"
+  local out rc=0 logged=''
+  : >"$WORK/logged"
+  case $2 in *'mail queue in'*) logged=$2 ;; esac
+  out=$(PATH="$STUB:$PATH" LOGGED="$WORK/logged" BANNER="$banner" QUEUE="$queue" LIMIT="$limit" FREE="$free" sh "$SCRIPT" 2>&1) || rc=$?
+  [ "$rc" -eq "$1" ] && [ "$out" = "$2" ] && [ "$(cat "$WORK/logged")" = "$logged" ] && ok "$3" \
+    || no "$3" "exit $rc, said: $out, logged: $(cat "$WORK/logged")"
 }
 
 good() {

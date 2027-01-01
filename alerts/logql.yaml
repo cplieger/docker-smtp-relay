@@ -28,11 +28,12 @@ groups:
             30 minutes ago. Postfix keeps retrying for up to five days. The
             deferred lines carry your provider's reply; check the login, the
             TLS level and the provider's status.
-      # Postfix writes the line with each message it refuses, so the alert ends
-      # 15 minutes after the last try, also on a disk that is still full.
+      # The healthcheck of the image writes the line every 30 seconds while the
+      # queue can take no message, so five in five minutes are a fault that
+      # stands. Postfix's own line comes only when somebody sends.
       - alert: SmtpRelayQueueFull
         expr: |
-          sum by (container) (count_over_time({container="smtp-relay"} |= "not enough free space in mail queue" [15m])) > 0
+          sum by (container) (count_over_time({container="smtp-relay"} |= "postfix/healthcheck[" |= "the mail queue in " [5m])) >= 5
         for: 0m
         labels:
           severity: warning
@@ -40,8 +41,9 @@ groups:
           summary: "smtp-relay refuses mail because its disk is full"
           description: >
             The disk of the mail queue has less room than one and a half times
-            the largest message, so Postfix refuses every message. Free space
-            on the disk that holds the queue.
+            the largest message, or cannot be written, so Postfix refuses every
+            message. Free space on the disk that holds the queue. The line names
+            the cause.
   - name: smtp-relay-events
     rules:
       - alert: SmtpRelayMailBounced

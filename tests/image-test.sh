@@ -217,10 +217,13 @@ case $health in
 esac
 grep -qx 'smtp_relay_queue_has_room 0' <<<"$(docker exec "$ID" wget -qO- http://127.0.0.1:9154/metrics)" \
   || fail 'the metrics page does not say that the queue is full'
-filter=$(sed -n '/alert: SmtpRelayQueueFull/,/for:/s/.*|= "\([^"]*\)".*/\1/p' alerts/logql.yaml)
-if [ -z "$filter" ] || ! grep -qF -- "$filter" <<<"$(docker logs "$ID" 2>&1)"; then
-  fail "the log has no line with SmtpRelayQueueFull's text '$filter'"
-fi
+# The texts of the rule, one after the other, on one line of the log.
+log=$(docker logs "$ID" 2>&1)
+filters=$(sed -n '/alert: SmtpRelayQueueFull/,/for:/p' alerts/logql.yaml | grep -oE '\|= "[^"]+"' | sed 's/^|= "//; s/"$//')
+[ "$(wc -l <<<"$filters")" -eq 2 ] || fail "SmtpRelayQueueFull reads other texts than this test knows: $filters"
+while IFS= read -r filter; do
+  log=$(grep -F -- "$filter" <<<"$log") || fail "the log has no line with SmtpRelayQueueFull's text '$filter'"
+done <<<"$filters"
 printf 'a full queue: refused, unhealthy, and in the log\n'
 
 printf 'smtp-relay image test: ok (Docker %s)\n' "$(docker version -f '{{.Server.Version}}')"

@@ -158,8 +158,8 @@ scrape
   || no "has_room without room" "$(cat "$WORK/body")"
 ROOM=''
 scrape
-! grep -q smtp_relay_queue_has_room "$WORK/body" && [ "$(tail -n 1 "$WORK/body" | cut -d'{' -f1)" = smtp_relay_build_info ] \
-  && ok "room that cannot be told leaves its series out, and the rest stays" || no "has_room unknown" "$(cat "$WORK/body")"
+[ "$(value smtp_relay_queue_has_room)" = 0 ] && ok "room that cannot be read reports has_room 0, or the alert would end" \
+  || no "has_room unknown" "$(cat "$WORK/body")"
 ROOM=9999999
 
 # --- 4. the HTTP side -----------------------------------------------------------
