@@ -1,8 +1,8 @@
 #!/bin/sh
 # Answers one HTTP request with the queue summary metrics-reader.sh writes, in
 # the Prometheus text format. spawn(8) runs it per connection, with the client on
-# stdin, stdout and stderr, no PATH (only export_environment is passed) and a
-# time limit set in master.cf. $1 is the build-info file, `key=value` lines for
+# stdin, stdout and stderr, a PATH of /usr/bin and /bin alone and a time limit
+# set in master.cf. $1 is the build-info file, `key=value` lines for
 # version and postfix_version; $2 the summary; $3 its maximum age in seconds.
 set -u
 : "${PATH:=/usr/sbin:/usr/bin:/sbin:/bin}"
@@ -24,6 +24,16 @@ summary_metrics() {
       print "# TYPE smtp_relay_queue_scrape_ok gauge"
       printf "smtp_relay_queue_scrape_ok %d\n", ok
     }'
+}
+
+# queue_room -- read at the scrape, never through the summary: a full disk can keep
+# the reader from writing that. Room that cannot be read is none: Postfix cannot
+# read it either, and a series that is missing would end the alert.
+queue_room() {
+  _room=$(timeout -k 1 4 "${0%/*}/queue-room.sh")
+  printf '# HELP smtp_relay_queue_has_room 1 while the disk of the queue has the room Postfix asks for before it takes a message, 0 while it has less or cannot be read.\n'
+  printf '# TYPE smtp_relay_queue_has_room gauge\n'
+  printf 'smtp_relay_queue_has_room %d\n' "${_room:-0}"
 }
 
 # build_info FILE -- label values keep only version characters, so a stray quote
@@ -71,6 +81,7 @@ main() {
   [ ! -r "$2" ] || _summary=$2
   _body="$(summary_metrics "$(date +%s)" "$3" <"$_summary")
 $(build_info "$1")
+$(queue_room)
 "
   respond '200 OK' 'text/plain; version=0.0.4; charset=utf-8' "$_body"
 }

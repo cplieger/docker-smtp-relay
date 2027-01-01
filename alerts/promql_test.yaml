@@ -124,3 +124,27 @@ tests:
       - eval_time: 12m
         alertname: SmtpRelayMailStuck
         exp_alerts: []
+
+  # The disk of the queue fills up at 2m: the alert fires once that has held for
+  # 5m, and ends with the room.
+  - interval: 1m
+    input_series:
+      - series: 'smtp_relay_queue_has_room{job="smtp-relay", instance="relay:9154"}'
+        values: '1 1 0x8 1x5'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SmtpRelayQueueFull
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: SmtpRelayQueueFull
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: smtp-relay
+              instance: relay:9154
+            exp_annotations:
+              summary: "docker-smtp-relay refuses mail because its disk is full"
+              description: "The disk of the mail queue has less room than one and a half times the largest message, or cannot be read, so Postfix refuses every message. Free space on the disk that holds the queue."
+      - eval_time: 12m
+        alertname: SmtpRelayQueueFull
+        exp_alerts: []

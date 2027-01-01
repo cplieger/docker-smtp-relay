@@ -1,7 +1,7 @@
 # Alert rules for docker-smtp-relay as Loki ruler (LogQL) groups. They read the
 # delivery lines Postfix writes to the container log. The smtp-relay-state group
 # is the alternative to alerts/promql.yaml: load it only if you do not load that
-# file, or SmtpRelayMailStuck fires twice. The smtp-relay-events group is
+# file, or its alerts fire twice. The smtp-relay-events group is
 # complementary: always load it, because a bounce has no metric. SmtpRelayDown
 # exists only in alerts/promql.yaml; with logs only, an outside probe of port 25
 # covers a dead relay. Change the `container` selector to the label your log
@@ -28,6 +28,24 @@ groups:
             30 minutes ago. Postfix keeps retrying for up to five days. The
             deferred lines carry your provider's reply; check the login, the
             TLS level and the provider's status.
+      # The healthcheck of the image writes the line every 30 seconds while the
+      # queue can take no message, so three in five minutes are a fault that
+      # stands, also with a healthcheck every minute. Without the healthcheck
+      # nothing writes it, and the alert never fires. Postfix's own line comes
+      # only when somebody sends.
+      - alert: SmtpRelayQueueFull
+        expr: |
+          sum by (container) (count_over_time({container="smtp-relay"} |= "postfix/healthcheck[" |= "the mail queue in " [5m])) >= 3
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "smtp-relay refuses mail because its disk is full"
+          description: >
+            The disk of the mail queue has less room than one and a half times
+            the largest message, or cannot be written, so Postfix refuses every
+            message. Free space on the disk that holds the queue. The line names
+            the cause.
   - name: smtp-relay-events
     rules:
       - alert: SmtpRelayMailBounced

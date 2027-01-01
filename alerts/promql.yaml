@@ -2,7 +2,7 @@
 # Mimir, vmalert or any ruler that reads Prometheus rules. They read the page
 # Postfix serves when METRICS_PORT is set; scrape it as job `smtp-relay`. This
 # file is the alternative to the smtp-relay-state group of alerts/logql.yaml:
-# load one of the two, or SmtpRelayMailStuck fires twice. Load the
+# load one of the two, or its alerts fire twice. Load the
 # smtp-relay-events group of alerts/logql.yaml beside it, because a bounce has
 # no metric. SmtpRelayDown exists only in this file; with logs only, an outside
 # probe of port 25 covers a dead relay. Thresholds and severity labels are
@@ -41,3 +41,14 @@ groups:
             keeps retrying for up to five days. The deferred lines in the
             container log carry your provider's reply; check the login, the
             TLS level and the provider's status.
+      - alert: SmtpRelayQueueFull
+        expr: smtp_relay_queue_has_room == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "docker-smtp-relay refuses mail because its disk is full"
+          description: >-
+            The disk of the mail queue has less room than one and a half times
+            the largest message, or cannot be read, so Postfix refuses every
+            message. Free space on the disk that holds the queue.
