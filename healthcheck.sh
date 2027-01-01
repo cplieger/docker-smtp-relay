@@ -28,7 +28,7 @@ case $(queue-room.sh 2>/dev/null) in
   *) queue_fail "the room on the disk of the mail queue in $queue cannot be read" ;;
 esac
 
-# What no number tells, such as a right that is missing.
+# What the list of mounts does not say, such as a right that is missing.
 if ! { printf '%s' x >"$queue/.healthcheck"; } 2>/dev/null; then
   queue_fail "the mail queue in $queue cannot be written"
 fi

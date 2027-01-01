@@ -13,11 +13,13 @@ queue=${settings%%"
 "*}
 limit=${settings##*"
 "}
-# The mount that holds the queue is the longest one on its path. MOUNTS is for the
-# tests.
+# The mount that holds the queue is the longest one on its path. After a fault ext4
+# says "ro" up to Linux 6.11, and "emergency_ro" or "shutdown" from 6.15 on. Between
+# them it says nothing, and the write of healthcheck.sh alone tells. MOUNTS is for
+# the tests.
 if awk -v queue="$queue" '
   (index(queue "/", $2 "/") == 1 || $2 == "/") && length($2) >= length(at) { at = $2; flags = "," $4 "," }
-  END { exit flags !~ /,ro,/ }' "${MOUNTS:-/proc/self/mounts}"; then
+  END { exit flags !~ /,(ro|emergency_ro|shutdown),/ }' "${MOUNTS:-/proc/self/mounts}"; then
   echo read-only
   exit
 fi

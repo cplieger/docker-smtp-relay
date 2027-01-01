@@ -94,6 +94,10 @@ good
 export MOUNTS="$WORK/mounts"
 printf 'x / overlay rw 0 0\nx %s ext4 ro,relatime 0 0\n' "$WORK/queue" >"$MOUNTS"
 probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" 'a disk that turned read-only is unhealthy'
+for flag in emergency_ro shutdown; do
+  printf 'x %s ext4 rw,relatime,%s 0 0\n' "$WORK/queue" "$flag" >"$MOUNTS"
+  probe 1 "the disk of the mail queue in $WORK/queue is read-only, so Postfix takes no message" "a disk that newer Linux calls $flag is unhealthy"
+done
 printf 'x / overlay ro 0 0\nx %s ext4 rw,errors=remount-ro 0 0\nx %s ext4 ro 0 0\nx %s ext4 ro 0 0\n' "$WORK/queue" "$WORK/queue2" "$WORK/queue/x" >"$MOUNTS"
 probe 0 '' 'read-only mounts above, beside and below the queue change nothing'
 printf 'x / overlay ro 0 0\n' >"$MOUNTS"
