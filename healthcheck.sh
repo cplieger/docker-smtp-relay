@@ -19,7 +19,7 @@ case $(queue-room.sh 2>/dev/null) in
   *) fail "the room on the disk of the mail queue in $queue cannot be read" ;;
 esac
 
-# A disk that turned read-only, or a folder that is gone.
+# A disk that turned read-only.
 if ! { printf '%s' x >"$queue/.healthcheck"; } 2>/dev/null; then
   fail "the mail queue in $queue cannot be written"
 fi

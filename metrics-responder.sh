@@ -1,8 +1,8 @@
 #!/bin/sh
 # Answers one HTTP request with the queue summary metrics-reader.sh writes, in
 # the Prometheus text format. spawn(8) runs it per connection, with the client on
-# stdin, stdout and stderr, no PATH (only export_environment is passed) and a
-# time limit set in master.cf. $1 is the build-info file, `key=value` lines for
+# stdin, stdout and stderr, a PATH of /usr/bin and /bin alone and a time limit
+# set in master.cf. $1 is the build-info file, `key=value` lines for
 # version and postfix_version; $2 the summary; $3 its maximum age in seconds.
 set -u
 : "${PATH:=/usr/sbin:/usr/bin:/sbin:/bin}"
