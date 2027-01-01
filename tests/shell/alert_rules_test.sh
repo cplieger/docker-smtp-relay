@@ -31,7 +31,7 @@ done
 # Alert name -> the file that holds it now, or `removed: <successor>`.
 KNOWN='SmtpRelayMailStuck promql.yaml logql.yaml
 SmtpRelayMailBounced logql.yaml
-SmtpRelayQueueFull logql.yaml
+SmtpRelayQueueFull promql.yaml logql.yaml
 SmtpRelayDown promql.yaml
 SmtpRelayDeliveryFailing removed: SmtpRelayMailStuck and SmtpRelayMailBounced'
 
@@ -74,7 +74,8 @@ cat >"$STUB/sleep" <<'EOF'
 [ -e "$SLEPT" ] && kill -15 "$PPID"
 : >"$SLEPT"
 EOF
-chmod +x "$STUB/postqueue" "$STUB/sleep"
+printf '#!/bin/sh\necho 1\n' >"$STUB/queue-room.sh"
+chmod +x "$STUB/postqueue" "$STUB/sleep" "$STUB/queue-room.sh"
 printf 'version=v0.0.0\npostfix_version=3.11.7\n' >"$WORK/build-info"
 # The outer stderr only carries bash's own "Terminated" notice.
 (SLEPT="$WORK/slept" PATH="$STUB:$PATH" timeout -k 2 20 sh "$READER" "$WORK/queue-summary" 15 || exit $?) 2>/dev/null

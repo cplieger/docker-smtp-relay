@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# healthcheck.sh: what turns the container unhealthy, and the reason it prints.
+# healthcheck.sh and queue-room.sh: what turns the container unhealthy, and the
+# reason it prints.
 # nc, postconf and df are stubs, since they leave the shell; the write into the
 # queue folder is real. tests/image-test.sh runs the script beside a Postfix that
 # really refuses mail for want of space.
@@ -26,8 +27,11 @@ printf '%s\r\n' "$BANNER"
 EOF
 cat >"$STUB/postconf" <<'EOF'
 #!/bin/sh
-[ "$*" = '-h queue_directory message_size_limit' ] || { echo "postconf: unexpected $*" >&2; exit 64; }
-printf '%s\n%s\n' "$QUEUE" "$LIMIT"
+case $* in
+  '-h queue_directory') printf '%s\n' "$QUEUE" ;;
+  '-h queue_directory message_size_limit') printf '%s\n%s\n' "$QUEUE" "$LIMIT" ;;
+  *) echo "postconf: unexpected $*" >&2 && exit 64 ;;
+esac
 EOF
 cat >"$STUB/df" <<'EOF'
 #!/bin/sh
@@ -35,6 +39,7 @@ cat >"$STUB/df" <<'EOF'
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nx 99999999 1 %s 1%% /\n' "$FREE"
 EOF
 chmod +x "$STUB/nc" "$STUB/postconf" "$STUB/df"
+cp "${QUEUE_ROOM:-$REPO_ROOT/queue-room.sh}" "$STUB/queue-room.sh"
 
 # probe WANT_RC WANT_OUTPUT WHY -- runs the script with the variables of the caller.
 probe() {
@@ -60,12 +65,14 @@ probe 1 'Postfix does not answer on port 25' 'no greeting is unhealthy'
 # 10240000 bytes times 1.5 are exactly 15000 KB, where Postfix refuses.
 good
 free=15000
-probe 1 "the mail queue in $WORK/queue has too little space, so every message is refused" 'the space at which Postfix refuses is unhealthy'
+probe 1 "the disk of the mail queue in $WORK/queue has too little room, so Postfix refuses every message" 'the space at which Postfix refuses is unhealthy'
 limit=10239999
 probe 0 '' 'one byte less to take, and the same space is enough'
+limit=010240000
+probe 1 "the disk of the mail queue in $WORK/queue has too little room, so Postfix refuses every message" 'a limit that begins with 0 is no octal number'
 good
 free=''
-probe 1 "the free space of $WORK/queue cannot be read" 'an answer of df without a number is unhealthy'
+probe 1 "the room on the disk of the mail queue in $WORK/queue cannot be read" 'an answer of df without a number is unhealthy'
 good
 free=99999999999
 limit=104857600

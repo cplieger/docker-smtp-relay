@@ -59,7 +59,7 @@ FROM prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b
 # the entrypoint emits.
 FROM base AS test
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
-COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh /usr/local/bin/
+COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh queue-room.sh /usr/local/bin/
 COPY --from=promtool /bin/promtool /usr/local/bin/promtool
 COPY tests/render-test.sh /tmp/tests/render-test.sh
 COPY tests/golden/ /tmp/tests/golden/
@@ -168,7 +168,7 @@ RUN command -v promtool >/dev/null \
 # would ship with no license text.
 FROM base AS final
 
-COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh healthcheck.sh /usr/local/bin/
+COPY --chmod=755 validate.sh recipient-filter.sh entrypoint.sh metrics-reader.sh metrics-responder.sh healthcheck.sh queue-room.sh /usr/local/bin/
 
 # The METRICS_PORT responder reads this for smtp_relay_build_info. The release
 # workflow passes the image tag as BUILD_VERSION.

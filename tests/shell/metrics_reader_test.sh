@@ -50,7 +50,11 @@ if [ "$n" -ge "$STOP_AT" ] || [ "$n" -gt 20 ]; then
 fi
 exit 0
 EOF
-chmod +x "$STUB/postqueue" "$STUB/date" "$STUB/sleep"
+cat >"$STUB/queue-room.sh" <<'EOF'
+#!/bin/sh
+printf '%s' "${ROOM-1}"
+EOF
+chmod +x "$STUB/postqueue" "$STUB/date" "$STUB/sleep" "$STUB/queue-room.sh"
 
 # run_reader STOP_AT PLAN-LINES... -- runs the reader until its STOP_AT-th sleep,
 # so it makes STOP_AT-1 passes. Sets RC, and leaves the log in $CASE/log.
@@ -68,7 +72,7 @@ run_reader() {
   # The outer stderr only carries bash's own "Terminated" notice.
   (
     CALLS=$CALLS PLAN="$CASE/plan" STUB_LOG="$CASE/stub.log" STOP_AT=$STOP_AT \
-      WANT_INTERVAL=15 SUMMARY_FILE="$SUMMARY" SUMMARY_AT="${SUMMARY_AT:-}" PATH="$STUB:$PATH" \
+      WANT_INTERVAL=15 SUMMARY_FILE="$SUMMARY" SUMMARY_AT="${SUMMARY_AT:-}" ROOM="${ROOM-1}" PATH="$STUB:$PATH" \
       timeout -k 2 20 sh "$READER" "$SUMMARY" 15 2>"$CASE/log" || exit $?
   ) 2>/dev/null || RC=$?
 }
@@ -208,5 +212,16 @@ kill -9 "$(cat "$CASE/sleep.pid")" 2>/dev/null
 [ "$alive" -eq 0 ] && [ "$RC" -eq 143 ] \
   && ok "a TERM during the 30 s sleep ends the reader within 2 s" \
   || no "TERM while sleeping" "rc=$RC, still running after 2 s: $alive"
+
+# --- the room on the disk -----------------------------------------------------
+for ROOM in 1 0; do
+  run_reader 2 "0 $WORK/empty.json"
+  [ "$(value smtp_relay_queue_has_room "$SUMMARY")" = "$ROOM" ] && ok "queue-room.sh's $ROOM reaches the page" \
+    || no "queue-room.sh's $ROOM reaches the page" "$(cat "$SUMMARY")"
+done
+ROOM=''
+run_reader 2 "0 $WORK/empty.json"
+[ -s "$SUMMARY" ] && ! grep -q smtp_relay_queue_has_room "$SUMMARY" && ok "room that cannot be told leaves its series out, and the rest stays" \
+  || no "room that cannot be told" "$(cat "$SUMMARY")"
 
 report

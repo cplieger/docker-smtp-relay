@@ -15,12 +15,13 @@ readonly RAW="$SUMMARY.raw"
 readonly NEXT="$SUMMARY.next"
 # A pass must end well inside the responder's age bound even when showq hangs.
 readonly POSTQUEUE_TIMEOUT=10
+readonly ROOM_TIMEOUT=5
 
-# queue_summary NOW -- stdin: `postqueue -j` output. The first line is NOW, which
-# the responder ages. A JSON string escapes its quotes, so no sender or recipient
+# queue_summary NOW ROOM -- stdin: `postqueue -j` output. ROOM is what
+# queue-room.sh prints. The first line is NOW, which the responder ages. A JSON string escapes its quotes, so no sender or recipient
 # can forge the `"queue_name": "` key (postqueue(1)).
 queue_summary() {
-  awk -v now="$1" '
+  awk -v now="$1" -v room="$2" '
     match($0, /"queue_name": *"[a-z]+"/) {
       q = substr($0, RSTART, RLENGTH)
       sub(/^"queue_name": *"/, "", q)
@@ -42,6 +43,10 @@ queue_summary() {
       print "# HELP smtp_relay_queue_oldest_message_age_seconds Seconds since the oldest deferred message arrived, 0 when none is deferred."
       print "# TYPE smtp_relay_queue_oldest_message_age_seconds gauge"
       printf "smtp_relay_queue_oldest_message_age_seconds{queue=\"deferred\"} %d\n", age
+      if (room == "") exit
+      print "# HELP smtp_relay_queue_has_room 1 while the disk of the queue has the room Postfix asks for before it takes a message, 0 while it refuses every message."
+      print "# TYPE smtp_relay_queue_has_room gauge"
+      printf "smtp_relay_queue_has_room %d\n", room
     }'
 }
 
@@ -51,7 +56,7 @@ read_queue() {
   _rq_status=0
   timeout -k 2 "$POSTQUEUE_TIMEOUT" postqueue -j >"$RAW" 2>/dev/null || _rq_status=$?
   if [ "$_rq_status" -eq 0 ]; then
-    if queue_summary "$(date +%s)" <"$RAW" >"$NEXT"; then
+    if queue_summary "$(date +%s)" "$(timeout -k 2 "$ROOM_TIMEOUT" queue-room.sh 2>/dev/null)" <"$RAW" >"$NEXT"; then
       mv -f "$NEXT" "$SUMMARY" || _rq_status=1
     else
       _rq_status=1

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Prints 1 while the disk of the mail queue has the room Postfix asks for before
+# it takes a message (its smtpd_check_size), else 0: each sender gets "452
+# Insufficient system storage" then. Prints nothing when it cannot tell.
+# healthcheck.sh and metrics-reader.sh read it.
+set -eu
+
+settings=$(postconf -h queue_directory message_size_limit)
+queue=${settings%%"
+"*}
+limit=${settings##*"
+"}
+# awk and not the shell, which reads a limit that begins with 0 as octal.
+df -P -k "$queue" | awk -v limit="$limit" '
+  NR == 2 && $4 ~ /^[0-9]+$/ { print ($4 * 1024 * 2 > limit * 3) ? 1 : 0 }'

@@ -1,8 +1,8 @@
 # Alert rules for docker-smtp-relay as Loki ruler (LogQL) groups. They read the
 # delivery lines Postfix writes to the container log. The smtp-relay-state group
 # is the alternative to alerts/promql.yaml: load it only if you do not load that
-# file, or SmtpRelayMailStuck fires twice. The smtp-relay-events group is
-# complementary: always load it, because what it reads has no metric. SmtpRelayDown
+# file, or its alerts fire twice. The smtp-relay-events group is
+# complementary: always load it, because a bounce has no metric. SmtpRelayDown
 # exists only in alerts/promql.yaml; with logs only, an outside probe of port 25
 # covers a dead relay. Change the `container` selector to the label your log
 # collector sets. Thresholds, windows and severity labels are starting points.
@@ -28,6 +28,20 @@ groups:
             30 minutes ago. Postfix keeps retrying for up to five days. The
             deferred lines carry your provider's reply; check the login, the
             TLS level and the provider's status.
+      # Postfix writes the line with each message it refuses, so the alert ends
+      # 15 minutes after the last try, also on a disk that is still full.
+      - alert: SmtpRelayQueueFull
+        expr: |
+          sum by (container) (count_over_time({container="smtp-relay"} |= "not enough free space in mail queue" [15m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "smtp-relay refuses mail because its disk is full"
+          description: >
+            The disk of the mail queue has less room than one and a half times
+            the largest message, so Postfix refuses every message. Free space
+            on the disk that holds the queue.
   - name: smtp-relay-events
     rules:
       - alert: SmtpRelayMailBounced
@@ -43,15 +57,3 @@ groups:
             so it will not be retried. The bounced line names the recipient
             and the provider's reply. A sender without a mailbox gets no
             notice.
-      - alert: SmtpRelayQueueFull
-        expr: |
-          sum by (container) (count_over_time({container="smtp-relay"} |= "not enough free space in mail queue" [15m])) > 0
-        for: 0m
-        labels:
-          severity: warning
-        annotations:
-          summary: "smtp-relay refuses mail because its disk is full"
-          description: >
-            The disk of the mail queue has less room than one and a half times
-            the largest message, so Postfix refuses every message. Free space
-            on the disk that holds the queue.

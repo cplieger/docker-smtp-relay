@@ -6,6 +6,7 @@
 !metrics-reader.sh
 !metrics-responder.sh
 !healthcheck.sh
+!queue-room.sh
 !LICENSE
 !NOTICE
 !scripts/collect-licenses.sh
